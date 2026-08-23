@@ -10,7 +10,7 @@ from utils import *
 from inputs_handler import KeyboardInput, MouseInput
 from camera_controller import CameraController
 from entity_handler import Ship, Ships_Handler, SHIP_TYPE, Player, Bullet, Bullets_Handler, Island
-from entity_handler import set_ships_handler, set_particles_manager, set_bullets_manager, set_islands
+from entity_handler import set_ships_handler, set_particles_manager, set_bullets_manager, set_islands, set_stats_handler
 from particles import Particle, Particles
 
 from stats_handler import StatsHandler
@@ -38,8 +38,10 @@ class GameController:
 
         self.game_state = GameState.MENU
 
+        self.stats = StatsHandler()
+        set_stats_handler(self.stats)
 
-        self.player = Player(position=[0, 0], rotation=0)
+        self.player = Player(position=[0, 0], rotation=0, ship_type=self.stats.get_ship_type())
         self.target_3D = [0.0, 0.0, 0.0]
 
         self.bullets_manager = Bullets_Handler()
@@ -55,8 +57,6 @@ class GameController:
         self.ships_handler = Ships_Handler()
         set_ships_handler(self.ships_handler)
 
-        self.stats = StatsHandler()
-
         self.ui = UI(self)
 
     def clear_all(self):
@@ -65,7 +65,7 @@ class GameController:
         self.bullets_manager.bullets.clear()
         self.particle_manager.particles.clear()
 
-        self.player = Player(position=[0, 0], rotation=0, ship_type=self.player.ship.ship_type)
+        self.player = Player(position=[0, 0], rotation=0, ship_type=self.stats.get_ship_type())
 
         self.cam = CameraController(fovY=90)
         self.dt = 1.0
@@ -116,8 +116,11 @@ class GameController:
 
     def set_environment(self):
         island_count = random.randint(20, 30)
-        for _ in range(island_count):
+        for i in range(island_count):
             pos = [random.uniform(-500, 500), random.uniform(-500, 500), 0]
+            if dist_2D(pos, self.player.ship.position) < 100:
+                i-=1
+                continue
             size = random.uniform(50, 60)
             sub_count = random.randint(8, 16)
             island = Island(position=pos, size=size, sub_count=sub_count)
@@ -177,6 +180,7 @@ class GameController:
     def switch_ship(self):
         if self.game_state not in (GameState.PLAYING, GameState.PAUSED):
             self.player.switch_ship()
+            self.stats.set_ship_type(self.player.ship.ship_type)
 
     def show_menu(self):
         self.cam.setupCamera()
@@ -204,24 +208,27 @@ class GameController:
         glPushMatrix()
 
         glColor3f(0.5, 0.5, 0.5)
-        draw_box(center=[3.5, -3, 0], size=[15, 2, 2])
-        draw_box(center=[3.5, 3, 0], size=[15, 2, 2])
+        draw_box_bound(-4, 11, 2, 4, 0, 1)
+        draw_box_bound(-4, 11, -2, -4, 0, 1)                
 
         glColor3f(0.4, 0.4, 0.4)
-        draw_box(center=[20, 8, 0], size=[20, 12, 3])
-        draw_box(center=[20, -8, 0], size=[20, 12, 3])
+        draw_box_bound(10, 30, 2, 14, 0, 1.5)
+        draw_box_bound(10, 30, -2, -14, 0, 1.5)        
 
         glColor3f(0.45, 0.45, 0.45)
-        draw_box(center=[20, -3, 0], size=[22, 2.5, 4])
-        draw_box(center=[20, 3, 0], size=[22, 2.5, 4])
+        draw_box_bound(9, 31, -4.25, -1.75, 0, 2)
+        draw_box_bound(9, 31, 4.25, 1.75, 0, 2)
 
         glColor3f(0.7, 0.7, 0.7)
-        draw_box(center=[20, -5, 3], size=[15, 5, 5])
-        draw_box(center=[20, 5, 3], size=[15, 5, 5])
-        draw_box(center=[20, 0, 5], size=[15, 15, 1.5])
+        draw_box_bound(12.5, 27.5, -7.5, -2.5, 0, 6)
+        draw_box_bound(12.5, 27.5, 7.5, 2.5, 0, 6)
+        draw_box_bound(12.5, 27.5, -7.5, 7.5, 6, 6.5)
 
         glColor3f(0.0, 0.0, 0.0)
-        draw_box(center=[20, 0, 0], size=[14.5, 14.5, 9])
+        draw_box_bound(12.75, 27.25, -7.25, 7.25, 0, 6.25)
+
+        glColor3f(0.6, 0.4, 0.3)
+        draw_box_bound(13, 1000, -1000, 1000, 0, 0.75)
 
         glPopMatrix()
 

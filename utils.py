@@ -9,6 +9,10 @@ import numpy as np
 _W, _H = 1000, 700
 
 from enum import Enum
+
+class SHIP_TYPE(Enum):
+    DESTROYER = 0
+    BATTLESHIP = 1
 class GameState(Enum):
     MENU = 0
     UPGRADES = 1
@@ -144,6 +148,15 @@ def draw_box(center, size, theta=0.0):
     glScalef(size[0], size[1], size[2])
     glutSolidCube(1.0)
     glPopMatrix()
+
+def draw_box_bound(x_min, x_max, y_min, y_max, z_min, z_max):
+    x_min, x_max = min(x_min, x_max), max(x_min, x_max)
+    y_min, y_max = min(y_min, y_max), max(y_min, y_max)
+    z_min, z_max = min(z_min, z_max), max(z_min, z_max)
+    
+    cntr = [(x_min + x_max) / 2, (y_min + y_max) / 2, (z_min + z_max) / 2]
+    size = [x_max - x_min, y_max - y_min, z_max - z_min]
+    draw_box(cntr, size)
 
 def remap(value, leftMin, leftMax, rightMin, rightMax):
     leftSpan = leftMax - leftMin

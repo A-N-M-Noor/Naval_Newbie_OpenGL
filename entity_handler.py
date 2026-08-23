@@ -73,10 +73,6 @@ class Island:
         for sub_island in self.sub_islands:
             sub_island.draw()      
 
-class SHIP_TYPE(Enum):
-    DESTROYER = 0
-    BATTLESHIP = 1
-
 g = 1.7
 v = 80.0
 v_tpd = 25.0
@@ -355,6 +351,7 @@ class Ship:
         self.reload_time = 2.0 if ship_type == SHIP_TYPE.DESTROYER else 4.0
         self.load_status = 1.0
 
+        self.torpedo_damage = 20 if ship_type == SHIP_TYPE.DESTROYER else 40
         self.torpedo_reload_time = self.reload_time * 5.0
         self.torpedo_load_status = 1.0
         
@@ -582,14 +579,18 @@ class Ship:
                     self.stuck = True
 
     def take_damage(self, damage):
+        global _stats_handler
+
         self.hp -= damage
+        if not self.is_player and _stats_handler:
+            _stats_handler.credit_balance(damage/100)       
+
         if self.hp <= 0:
             self.hp = 0
 
             if self.alive:
-                global _stats_handler
-                if _stats_handler is not None:
-                    _stats_handler.stats['balance'] += 50 if self.ship_type == SHIP_TYPE.DESTROYER else 100
+                if not self.is_player and _stats_handler is not None:
+                    _stats_handler.credit_balance(5 if self.ship_type == SHIP_TYPE.DESTROYER else 8)
                 self.alive = False
                 global _particles_manager
                 if _particles_manager is None:
@@ -696,13 +697,14 @@ class Ships_Handler:
 
 class Player:
     def __init__(self, position, rotation, ship_type=SHIP_TYPE.DESTROYER):
+        global _stats_handler
+
         self.ship = Ship(ship_type, position, rotation)
         self.ship.is_player = True
 
-        self.ship.max_hp *= 4
-        self.ship.hp = self.ship.max_hp
+        self.stats = _stats_handler.get_ship_stats(ship_type)
 
-        self.ship.damage *= 4
+        _stats_handler.import_ship_stats(self.ship)
 
     def update(self, thr, steer, target, dt):
         self.ship.move(thr, steer, target)
@@ -712,6 +714,8 @@ class Player:
         self.ship.draw()
 
     def switch_ship(self):
+        global _stats_handler
+
         if self.ship.ship_type == SHIP_TYPE.BATTLESHIP:
             new_ship = Ship(SHIP_TYPE.DESTROYER, self.ship.position.copy(), self.ship.heading)
         else:
@@ -719,3 +723,5 @@ class Player:
 
         new_ship.is_player = True
         self.ship = new_ship
+
+        _stats_handler.import_ship_stats(self.ship)

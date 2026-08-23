@@ -109,6 +109,7 @@ class UI:
             _y = pN_Cy(0.85-i*0.06)
 
             base = base_stats[key]["Base"]
+            _max = base_stats[key]["Max"]
             current = ship_stats[key]
             lvl = (current - base) / base_stats[key]["Increment"]
             cost = base_stats[key]["Starting_Cost"] * base_stats[key]["Cost_Multiplier"] ** lvl
@@ -117,14 +118,15 @@ class UI:
             draw_rect(pN_Cy(0.03), _y - pN_Cy(0.005) -5, pN_Cy(0.6), pN_Cy(0.04))
             
             glColor3f(1.0, 1.0, 1.0)
-            draw_text(pN_Cy(0.05), _y, f"{key} ({stat:.1f})")
+            draw_text(pN_Cy(0.05), _y, f"{key} ({stat:.2f})")
             draw_text(pN_Cy(0.4), _y, f": lvl{int(lvl)}")
+
             btn_h.btn(Button(
                 ID=10+i, 
                 x=pN_Cy(0.5), y=_y-5, width=pN_Cy(0.1), height=pN_Cy(0.03), 
-                text=f"{cost:.0f}", 
-                button_type=ButtonType.DISABLED if currency < cost else ButtonType.SUCCESS, 
-                callback=stats.upgrade_stat, callback_args=(ship_type, key,)
+                text=f"{cost:.0f}" if current < _max else "MAX", 
+                button_type=ButtonType.DISABLED if (currency < cost or current >= _max) else ButtonType.SUCCESS, 
+                callback=stats.upgrade_stat, callback_args=(ship_type, key, cost,)
             ))
 
     def draw_upgrades_hud(self):
@@ -133,7 +135,7 @@ class UI:
         stats: StatsHandler = gc.stats
 
         glColor3f(0.4, 0.4, 0.2)
-        draw_text(pN_Cy(0.05), pN_Cy(0.95), f"Balance: $ {stats.stats['balance']}")
+        draw_text(pN_Cy(0.05), pN_Cy(0.95), f"Balance: $ {stats.stats['balance']:.2f}")
 
         self.draw_upgrades_buttons(gc.player.ship.ship_type)
 
@@ -240,6 +242,9 @@ class UI:
     def draw_playing_hud(self):
         gc: GameController = self.gc
 
+        glColor3f(0.4, 0.4, 0.2)
+        draw_text(pN_Cy(0.05), pN_Cy(0.95), f"Balance: $ {gc.stats.stats['balance']:.2f}")
+
         l = gc.player.ship.load_status * 90
         l_t = gc.player.ship.torpedo_load_status * 90
         glColor3f(0.0, 0.0, 0.0)
@@ -276,6 +281,9 @@ class UI:
         gc: GameController = self.gc
         btn_h: ButtonsHandler = self.btn_h
 
+        glColor3f(0.4, 0.4, 0.2)
+        draw_text(pN_Cy(0.05), pN_Cy(0.95), f"Balance: $ {gc.stats.stats['balance']:.2f}")
+        
         btn_h.btn(Button(
             ID=50, 
             x=pN_Cy(0.1), y=pN_Cy(0.5), width=pN_Cy(0.6), height=pN_Cy(0.05), 
