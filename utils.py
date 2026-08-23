@@ -48,14 +48,14 @@ def draw_arc(x, y, radius, start_angle, end_angle, segments=100):
     glBegin(GL_LINE_STRIP)
     for i in range(segments + 1):
         angle = start_angle + (end_angle - start_angle) * (i / segments)
-        glVertex2f(x + radius * cos(angle), y + radius * sin(angle))
+        glVertex2f(x + radius *np.cos(angle), y + radius *np.sin(angle))
     glEnd()
 
 def draw_circle(x, y, radius, segments=100):
     glBegin(GL_LINE_LOOP)
     for i in range(segments):
         angle = 2 * pi * (i / segments)
-        glVertex2f(x + radius * cos(angle), y + radius * sin(angle))
+        glVertex2f(x + radius *np.cos(angle), y + radius *np.sin(angle))
     glEnd()
 
 def draw_filled_circle(x, y, radius, segments=100):
@@ -64,8 +64,8 @@ def draw_filled_circle(x, y, radius, segments=100):
         angle1 = 2 * pi * (i / segments)
         angle2 = 2 * pi * ((i + 1) / segments)
         glVertex2f(x, y)
-        glVertex2f(x + radius * cos(angle1), y + radius * sin(angle1))
-        glVertex2f(x + radius * cos(angle2), y + radius * sin(angle2))
+        glVertex2f(x + radius *np.cos(angle1), y + radius *np.sin(angle1))
+        glVertex2f(x + radius *np.cos(angle2), y + radius *np.sin(angle2))
     glEnd()
 
 def draw_line(x1, y1, x2, y2):
@@ -251,8 +251,8 @@ def conv_3d_2_2d(pos_3d: list[float], cam) -> tuple[float, float, bool]:
         return 0.0, 0.0, False
 
     half_fov = radians(float(cam.fovY) * 0.5)
-    sin_half = sin(half_fov)
-    focal = cos(half_fov) / sin_half if sin_half != 0 else 1.0
+    sin_half =np.sin(half_fov)
+    focal =np.cos(half_fov) / sin_half if sin_half != 0 else 1.0
 
     x_ndc = (x_cam / z_cam) * (focal / aspect)
     y_ndc = (y_cam / z_cam) * focal

@@ -17,7 +17,7 @@ from camera_controller import CameraController
 from entity_handler import Ship, Ships_Handler, SHIP_TYPE, Player, Bullet, Bullets_Handler, Island
 from entity_handler import set_ships_handler, set_particles_manager, set_bullets_manager, set_islands
 from particles import Particle, Particles
-
+from stats_handler import StatsHandler
 
 
 class UI:
@@ -36,45 +36,106 @@ class UI:
         gc: GameController = self.gc
         btn_h: ButtonsHandler = self.btn_h
 
-        btn_h.btn(Button(
-            ID=0, 
-            x=pN_Cx(0.5)-pN_Cy(0.1), y=pN_Cy(0.90), width=pN_Cy(0.2), height=pN_Cy(0.05), 
-            text="Battle!", 
-            button_type=ButtonType.DANGER, 
-            callback=gc.switch_game_state, callback_args=(GameState.PLAYING,)
-        ))
+        if gc.game_state == GameState.MENU:
+            btn_h.btn(Button(
+                ID=0, 
+                x=pN_Cx(0.5)-pN_Cy(0.1), y=pN_Cy(0.90), width=pN_Cy(0.2), height=pN_Cy(0.05), 
+                text="Battle!", 
+                button_type=ButtonType.DANGER, 
+                callback=gc.switch_game_state, callback_args=(GameState.PLAYING,)
+            ))
 
-        btn_h.btn(Button(
-            ID=1, 
-            x=pN_Cx(0.95), y=pN_Cy(0.45), width=pN_Cy(0.05), height=pN_Cy(0.05), 
-            text=">", 
-            button_type=ButtonType.REGULAR, 
-            callback=gc.switch_ship
-        ))
+            btn_h.btn(Button(
+                ID=1, 
+                x=pN_Cx(0.95), y=pN_Cy(0.45), width=pN_Cy(0.05), height=pN_Cy(0.05), 
+                text=">", 
+                button_type=ButtonType.REGULAR, 
+                callback=gc.switch_ship
+            ))
 
-        btn_h.btn(Button(
-            ID=2, 
-            x=pN_Cy(0.05), y=pN_Cy(0.05), width=pN_Cy(0.2), height=pN_Cy(0.05), 
-            text="Quit", 
-            button_type=ButtonType.REGULAR, 
-            callback=quit_game
-        ))
+            btn_h.btn(Button(
+                ID=2, 
+                x=pN_Cy(0.05), y=pN_Cy(0.05), width=pN_Cy(0.2), height=pN_Cy(0.05), 
+                text="Quit", 
+                button_type=ButtonType.REGULAR, 
+                callback=quit_game
+            ))
 
-        btn_h.btn(Button(
-            ID=3, 
-            x=pN_Cy(0.30), y=pN_Cy(0.05), width=pN_Cy(0.2), height=pN_Cy(0.05), 
-            text="Upgrade!", 
-            button_type=ButtonType.WARNING, 
-            callback=gc.switch_game_state, callback_args=(GameState.UPGRADES,)
-        ))
+            btn_h.btn(Button(
+                ID=3, 
+                x=pN_Cy(0.30), y=pN_Cy(0.05), width=pN_Cy(0.2), height=pN_Cy(0.05), 
+                text="Upgrade!", 
+                button_type=ButtonType.WARNING, 
+                callback=gc.switch_game_state, callback_args=(GameState.UPGRADES,)
+            ))
 
-        # btn_h.btn(Button(
-        #     ID=3, 
-        #     x=pN_Cy(0.25), y=pN_Cy(0.05), width=pN_Cy(0.2), height=pN_Cy(0.05), 
-        #     text="Upgrade", 
-        #     button_type=ButtonType.REGULAR, 
-        #     callback=gc.switch_game_state, callback_args=(GameState.UPGRADE,)
-        # ))
+        if gc.game_state == GameState.UPGRADES:
+            btn_h.menu_set(GameState.UPGRADES)
+            self.draw_upgrades_hud()
+
+            btn_h.btn(Button(
+                ID=99, 
+                x=pN_Cx(0.95), y=pN_Cy(0.45), width=pN_Cy(0.05), height=pN_Cy(0.05), 
+                text=">", 
+                button_type=ButtonType.REGULAR, 
+                callback=gc.switch_ship
+            ))
+
+            btn_h.btn(Button(
+                ID=98, 
+                x=pN_Cy(0.05), y=pN_Cy(0.05), width=pN_Cy(0.2), height=pN_Cy(0.05), 
+                text="Menu", 
+                button_type=ButtonType.REGULAR, 
+                callback=gc.switch_game_state, callback_args=(GameState.MENU,)
+            ))
+
+    def draw_upgrades_buttons(self, ship_type: SHIP_TYPE):
+        gc: GameController = self.gc
+        btn_h: ButtonsHandler = self.btn_h
+        stats: StatsHandler = gc.stats
+
+        ship_stats = stats.stats["destroyer"]
+        base_stats = stats.base_destroyer_stats
+
+        currency = stats.stats["balance"]
+
+        if ship_type == SHIP_TYPE.BATTLESHIP:
+            ship_stats = stats.stats["battleship"]
+            base_stats = stats.base_battleship_stats
+
+        keys = list(ship_stats.keys())
+        for i, key in enumerate(keys):
+            stat = ship_stats[key]
+            _y = pN_Cy(0.85-i*0.06)
+
+            base = base_stats[key]["Base"]
+            current = ship_stats[key]
+            lvl = (current - base) / base_stats[key]["Increment"]
+            cost = base_stats[key]["Starting_Cost"] * base_stats[key]["Cost_Multiplier"] ** lvl
+
+            glColor3f(0.0, 0.0, 0.0)
+            draw_rect(pN_Cy(0.03), _y - pN_Cy(0.005) -5, pN_Cy(0.6), pN_Cy(0.04))
+            
+            glColor3f(1.0, 1.0, 1.0)
+            draw_text(pN_Cy(0.05), _y, f"{key} ({stat:.1f})")
+            draw_text(pN_Cy(0.4), _y, f": lvl{int(lvl)}")
+            btn_h.btn(Button(
+                ID=10+i, 
+                x=pN_Cy(0.5), y=_y-5, width=pN_Cy(0.1), height=pN_Cy(0.03), 
+                text=f"{cost:.0f}", 
+                button_type=ButtonType.DISABLED if currency < cost else ButtonType.SUCCESS, 
+                callback=stats.upgrade_stat, callback_args=(ship_type, key,)
+            ))
+
+    def draw_upgrades_hud(self):
+        gc: GameController = self.gc
+        btn_h: ButtonsHandler = self.btn_h
+        stats: StatsHandler = gc.stats
+
+        glColor3f(0.4, 0.4, 0.2)
+        draw_text(pN_Cy(0.05), pN_Cy(0.95), f"Balance: $ {stats.stats['balance']}")
+
+        self.draw_upgrades_buttons(gc.player.ship.ship_type)
 
     def draw_ship_marker(self, ship: Ship):
         gc: GameController = self.gc
@@ -239,6 +300,34 @@ class UI:
             callback=quit_game
         ))
 
+    def draw_game_over_hud(self):
+        gc: GameController = self.gc
+        btn_h: ButtonsHandler = self.btn_h
+
+        btn_h.btn(Button(
+            ID=50, 
+            x=pN_Cy(0.1), y=pN_Cy(0.5), width=pN_Cy(0.6), height=pN_Cy(0.05), 
+            text="Restart", 
+            button_type=ButtonType.SUCCESS, 
+            callback=gc.switch_game_state, callback_args=(GameState.PLAYING,)
+        ))
+
+        btn_h.btn(Button(
+            ID=51, 
+            x=pN_Cy(0.1), y=pN_Cy(0.44), width=pN_Cy(0.6), height=pN_Cy(0.05), 
+            text="Menu", 
+            button_type=ButtonType.WARNING, 
+            callback=gc.switch_game_state, callback_args=(GameState.MENU,)
+        ))
+
+        btn_h.btn(Button(
+            ID=52, 
+            x=pN_Cy(0.1), y=pN_Cy(0.38), width=pN_Cy(0.6), height=pN_Cy(0.05), 
+            text="Quit", 
+            button_type=ButtonType.DANGER, 
+            callback=quit_game
+        ))
+
     def draw_hud(self):
         gc: GameController = self.gc
         btn_h: ButtonsHandler = self.btn_h
@@ -249,7 +338,7 @@ class UI:
             self.last_menu = self.current_menu
             btn_h.buttons = [None] * 100
 
-        if self.current_menu == GameState.MENU:
+        if self.current_menu in (GameState.MENU, GameState.UPGRADES):
             btn_h.menu_set(GameState.MENU)
             self.draw_menu_hud()
 
@@ -260,6 +349,10 @@ class UI:
         elif self.current_menu == GameState.PAUSED:
             btn_h.menu_set(GameState.PAUSED)
             self.draw_paused_hud()
+
+        elif self.current_menu == GameState.GAME_OVER:
+            btn_h.menu_set(GameState.GAME_OVER)
+            self.draw_game_over_hud()
             
             
 
@@ -358,6 +451,9 @@ class Button:
         draw_text(self.x + self.width/2 - (len(self.text)*4), self.y + self.height/2 - 4, self.text)
 
     def click(self):
+        if self.button_type in (ButtonType.DISABLED, ButtonType.DISABLED_WIRE):
+            return
+        
         if self.callback is not None:
             if self.callback_args is not None:
                 self.callback(*self.callback_args)

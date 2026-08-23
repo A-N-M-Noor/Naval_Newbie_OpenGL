@@ -1,5 +1,4 @@
-import time
-import math, random
+import time, random
 import numpy as np
 from enum import Enum
 
@@ -13,6 +12,8 @@ from camera_controller import CameraController
 from entity_handler import Ship, Ships_Handler, SHIP_TYPE, Player, Bullet, Bullets_Handler, Island
 from entity_handler import set_ships_handler, set_particles_manager, set_bullets_manager, set_islands
 from particles import Particle, Particles
+
+from stats_handler import StatsHandler
 
 from ui_handler import UI
 
@@ -54,6 +55,8 @@ class GameController:
         self.ships_handler = Ships_Handler()
         set_ships_handler(self.ships_handler)
 
+        self.stats = StatsHandler()
+
         self.ui = UI(self)
 
     def clear_all(self):
@@ -78,10 +81,10 @@ class GameController:
 
     def add_ship(self):
         while True:
-            dir = random.uniform(0, 2*math.pi)
+            dir = random.uniform(0, 2*np.pi)
             dst = random.uniform(300, 600)
-            x = self.player.ship.position[0] + dst * math.cos(dir)
-            y = self.player.ship.position[1] + dst * math.sin(dir)
+            x = self.player.ship.position[0] + dst * np.cos(dir)
+            y = self.player.ship.position[1] + dst * np.sin(dir)
 
             if not between(x, -500, 500) or not between(y, -500, 500):
                 continue
@@ -106,7 +109,7 @@ class GameController:
                 else:
                     s_type = SHIP_TYPE.BATTLESHIP
 
-                ship = Ship(position=[x, y], rotation=random.uniform(0, math.pi * 2), ship_type=s_type)
+                ship = Ship(position=[x, y], rotation=random.uniform(0, np.pi * 2), ship_type=s_type)
                 print(f"Added ship type of {ship.ship_type.name}")
                 self.ships_handler.add_ship(ship)
                 break
@@ -177,9 +180,13 @@ class GameController:
 
     def show_menu(self):
         self.cam.setupCamera()
+        
         self.cam.distance = 15.0
         self.cam.fovY = 62
-        self.cam.yaw = -5 * (np.pi / 4)
+        if self.game_state == GameState.MENU:
+            self.cam.yaw = -5 * (np.pi / 4)
+        else:
+            self.cam.yaw = 5 * (np.pi / 4)
         self.cam.pitch = np.deg2rad(30)
         
         glBegin(GL_QUADS)
@@ -269,10 +276,10 @@ class GameController:
 
         set_window_size(self.WIDTH, self.HEIGHT)
 
-        if self.game_state == GameState.MENU:
+        if self.game_state in (GameState.MENU, GameState.UPGRADES):
             self.show_menu()
 
-        elif self.game_state in (GameState.PLAYING, GameState.PAUSED):
+        elif self.game_state in (GameState.PLAYING, GameState.PAUSED, GameState.GAME_OVER):
             self.show_game()
 
         begin2D(self.WIDTH, self.HEIGHT)
@@ -283,9 +290,10 @@ class GameController:
 
     def switch_game_state(self, new_state):
         if new_state == GameState.MENU:
-            self.clear_all()
+            if self.game_state in (GameState.PLAYING, GameState.PAUSED, GameState.GAME_OVER):
+                self.clear_all()
 
-        if new_state == GameState.PAUSED:
+        if new_state in (GameState.PAUSED, GameState.GAME_OVER):
             if self.game_state != GameState.PLAYING:
                 return
             self.cam_vals = [self.cam.distance, self.cam.yaw, self.cam.pitch, self.cam.z, self.cam.fovY]
@@ -362,6 +370,9 @@ class GameController:
 
         self.bullets_manager.update(self.player.ship, self.dt)
 
+        if not self.player.ship.on_screen:
+            self.switch_game_state(GameState.GAME_OVER)
+
     def idle(self):
         current_time = time.time()
         self.dt = current_time - self.last_frame_time
@@ -369,16 +380,16 @@ class GameController:
 
         self.WIDTH, self.HEIGHT = glutGet(GLUT_WINDOW_WIDTH), glutGet(GLUT_WINDOW_HEIGHT)
 
-        if self.game_state == GameState.MENU:
+        if self.game_state in (GameState.MENU, GameState.UPGRADES):
             self.cam.dt = self.dt
             self.cam.update_cam(cam_target=[0, 0, 0.0])
 
         elif self.game_state == GameState.PLAYING:
             self.game_play_update()
 
-        elif self.game_state == GameState.PAUSED:
+        elif self.game_state in (GameState.PAUSED, GameState.GAME_OVER):
             self.cam.update_cam(cam_target=[self.player.ship.position[0], self.player.ship.position[1], 2.0])
-            self.cam.move_camera(cursor_dir=(math.sin(time.time())*20, 0), scale=[-0.01, -0.01], dt=self.dt)
+            self.cam.move_camera(cursor_dir=(np.sin(time.time())*20, 0), scale=[-0.01, -0.01], dt=self.dt)
 
         glutPostRedisplay()
 

@@ -11,10 +11,13 @@ from particles import Particle, Particles
 
 import math, random
 
+from stats_handler import StatsHandler
+
 _particles_manager : Particles = None
 _bullets_manager : Bullets_Handler = None
 _ships_handler : Ships_Handler = None
 _islands: list[Island] = []
+_stats_handler: StatsHandler = None
 
 def set_particles_manager(particles_manager):
     global _particles_manager
@@ -31,6 +34,10 @@ def set_islands(islands):
 def set_ships_handler(ships_handler):
     global _ships_handler
     _ships_handler = ships_handler
+
+def set_stats_handler(stats_handler):
+    global _stats_handler
+    _stats_handler = stats_handler
 
 class SubIsland:
     def __init__(self, position, size):
@@ -580,6 +587,9 @@ class Ship:
             self.hp = 0
 
             if self.alive:
+                global _stats_handler
+                if _stats_handler is not None:
+                    _stats_handler.stats['balance'] += 50 if self.ship_type == SHIP_TYPE.DESTROYER else 100
                 self.alive = False
                 global _particles_manager
                 if _particles_manager is None:

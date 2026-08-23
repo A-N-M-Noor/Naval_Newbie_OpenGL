@@ -5,18 +5,10 @@ from OpenGL.GLU import *
 import numpy as np
 from utils import lerp, clamp
 
-
-# def lerp(a, b, t):
-#     if t < 0.0:
-#         t = 0.0
-#     elif t > 1.0:
-#         t = 1.0
-#     return a + (b - a) * t
-
 class CameraController:
     def __init__(self, fovY):
         self.distance = 5.0
-        self.yaw = np.pi
+        self.yaw = -5 * (np.pi / 4)
         self.pitch = np.deg2rad(30.0)
         self.z = 10.0
         self.position = np.array([0.0, 0.0, 5.0], dtype=np.float32)
