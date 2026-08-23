@@ -348,7 +348,7 @@ class Ship:
         self.hp = self.max_hp
         self.damage = 10 if ship_type == SHIP_TYPE.DESTROYER else 20
 
-        self.reload_time = 2.0 if ship_type == SHIP_TYPE.DESTROYER else 4.0
+        self.reload_time = 4.0 if ship_type == SHIP_TYPE.DESTROYER else 8.0
         self.load_status = 1.0
 
         self.torpedo_damage = 20 if ship_type == SHIP_TYPE.DESTROYER else 40
@@ -366,8 +366,8 @@ class Ship:
             self.turrets.append([2.0, 0.0, 0.75])
             self.turrets.append([-2.0, 0.0, 0.75])
         elif ship_type == SHIP_TYPE.BATTLESHIP:
-            self.turrets.append([3.0, 0.0, 0.75])
-            self.turrets.append([-3.0, 0.0, 0.75])
+            self.turrets.append([3.0, 0.0, 0.85])
+            self.turrets.append([-3.0, 0.0, 0.85])
 
         self.stuck = False
         self.stuck_reverse = 30.0
@@ -583,14 +583,14 @@ class Ship:
 
         self.hp -= damage
         if not self.is_player and _stats_handler:
-            _stats_handler.credit_balance(damage/100)       
+            _stats_handler.credit_balance(damage/75)       
 
         if self.hp <= 0:
             self.hp = 0
 
             if self.alive:
                 if not self.is_player and _stats_handler is not None:
-                    _stats_handler.credit_balance(5 if self.ship_type == SHIP_TYPE.DESTROYER else 8)
+                    _stats_handler.credit_balance(10 if self.ship_type == SHIP_TYPE.DESTROYER else 17)
                 self.alive = False
                 global _particles_manager
                 if _particles_manager is None:
@@ -629,7 +629,7 @@ class Ship:
             glPushMatrix()
             glTranslatef(turret[0], turret[1], turret[2])
             glRotatef(look, 0, 0, 1)
-            glScalef(0.6, 0.5, 0.5)
+            glScalef(0.7, 0.5, 0.5)
             if self.alive:
                 glColor3f(0.2, 0.2, 0.2)
             else:
@@ -641,7 +641,7 @@ class Ship:
         glPushMatrix()
         glScalef(self.size[0], self.size[1], self.size[2])
         if self.alive:
-            glColor3f(0.7, 0.7, 0.7)
+            glColor3f(0.6, 0.6, 0.6)
         else:
             glColor3f(0.5, 0.5, 0.5)
         glutSolidCube(1.0)
@@ -653,7 +653,7 @@ class Ship:
             glPushMatrix()
             glTranslatef(turret[0], turret[1], turret[2])
             glRotatef(look, 0, 0, 1)
-            glScalef(0.6, 0.5, 0.5)
+            glScalef(0.9, 0.6, 0.6)
             if self.alive:
                 glColor3f(0.2, 0.2, 0.2)
             else:

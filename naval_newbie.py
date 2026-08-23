@@ -227,8 +227,12 @@ class GameController:
         glColor3f(0.0, 0.0, 0.0)
         draw_box_bound(12.75, 27.25, -7.25, 7.25, 0, 6.25)
 
-        glColor3f(0.6, 0.4, 0.3)
+        glColor3f(0.6, 0.6, 0.6)
         draw_box_bound(13, 1000, -1000, 1000, 0, 0.75)
+        draw_box_bound(100, 1000, -1000, 1000, 0, 1000)
+
+        draw_box_bound(-1000, 1000, 500, 1000, 0, 1000)
+        draw_box_bound(-1000, 1000, -500, -1000, 0, 1000)
 
         glPopMatrix()
 
@@ -261,12 +265,6 @@ class GameController:
         glEnd()
 
         self.target_3D = self.get_target_3D()
-
-        glPushMatrix()
-        glTranslatef(self.target_3D[0], self.target_3D[1], self.target_3D[2])
-        glColor3f(1.0, 0.0, 0.0)
-        glutSolidSphere(0.1, 10, 10)
-        glPopMatrix()
         
         self.player.draw()
         self.ships_handler.draw()
@@ -347,7 +345,7 @@ class GameController:
     def shoot_torpedo(self):
         if self.player.ship.torpedo_load_status < 1.0:
             return
-        bullet = Bullet(position=self.player.ship.position.copy(), damage=self.player.ship.damage, player_bullet=True)
+        bullet = Bullet(position=self.player.ship.position.copy(), damage=self.player.ship.torpedo_damage, player_bullet=True)
         if bullet.set_torpedo_trajectory(target=self.target_3D):
             self.bullets_manager.add_bullet(bullet)
         self.player.ship.torpedo_load_status = 0.0

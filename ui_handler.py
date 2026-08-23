@@ -149,9 +149,17 @@ class UI:
             return
         
         if ship.hp == ship.max_hp:
-            glColor3f(1.0, 0.0, 1.0)
-            draw_line(pos_x-5, pos_y+5, pos_x, pos_y)
-            draw_line(pos_x+5, pos_y+5, pos_x, pos_y)
+            if ship.ship_type == SHIP_TYPE.DESTROYER:
+                glColor3f(1.0, 0.5, 0.0)
+            else:
+                glColor3f(1.0, 0.0, 0.5)
+            glLineWidth(4.0)
+            draw_line(pos_x-15, pos_y+15, pos_x, pos_y)
+            draw_line(pos_x+15, pos_y+15, pos_x, pos_y)
+
+            if ship.ship_type == SHIP_TYPE.BATTLESHIP:
+                draw_line(pos_x-15, pos_y+25, pos_x, pos_y+10)
+                draw_line(pos_x+15, pos_y+25, pos_x, pos_y+10)
             return
 
         if ship.alive:
@@ -221,6 +229,7 @@ class UI:
         t_y = clamp(t_y, 0, ms)
 
         glColor3f(1.0, 1.0, 0.0)
+        glLineWidth(1.0)
         draw_line(t_x, t_y+5, t_x, t_y-5)
         draw_line(t_x+5, t_y, t_x-5, t_y)
 
@@ -245,8 +254,8 @@ class UI:
         glColor3f(0.4, 0.4, 0.2)
         draw_text(pN_Cy(0.05), pN_Cy(0.95), f"Balance: $ {gc.stats.stats['balance']:.2f}")
 
-        l = gc.player.ship.load_status * 90
-        l_t = gc.player.ship.torpedo_load_status * 90
+        l = clamp(gc.player.ship.load_status, 0, 1) * 90
+        l_t = clamp(gc.player.ship.torpedo_load_status, 0, 1) * 90
         glColor3f(0.0, 0.0, 0.0)
         glLineWidth(4.0)
         draw_arc(pN_Cx(0.5), pN_Cy(0.5), pN_Cy(0.05), 135, 225, segments=25)
@@ -258,8 +267,12 @@ class UI:
         draw_arc(pN_Cx(0.5), pN_Cy(0.5), pN_Cy(0.05), -45, -45+l_t, segments=25)
 
         glColor3f(0.2, 0.2, 0.2)
+        glLineWidth(2.0)
         draw_circle(pN_Cx(0.5), pN_Cy(0.5), pN_Cy(0.01), segments=10)
 
+        glLineWidth(1.0)
+        draw_line(pN_Cx(0.495), pN_Cy(0.5)-pN_Cx(0.005), pN_Cx(0.505), pN_Cy(0.5)+pN_Cx(0.005))
+        draw_line(pN_Cx(0.495), pN_Cy(0.5)+pN_Cx(0.005), pN_Cx(0.505), pN_Cy(0.5)-pN_Cx(0.005))
         draw_line(pN_Cx(0.55), pN_Cy(0.5), pN_Cx(0.9), pN_Cy(0.5))
         draw_line(pN_Cx(0.45), pN_Cy(0.5), pN_Cx(0.1), pN_Cy(0.5))
 

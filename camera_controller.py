@@ -55,9 +55,11 @@ class CameraController:
         if forced:
             dt = 1.0
         
-        self.position[0] = lerp(self.position[0], self.target[0] + x, 5 * dt)
-        self.position[1] = lerp(self.position[1], self.target[1] + y, 5 * dt)
-        self.position[2] = lerp(self.position[2], self.target[2] + h, 5 * dt)
+        t = 3*dt
+
+        self.position[0] = lerp(self.position[0], self.target[0] + x, t)
+        self.position[1] = lerp(self.position[1], self.target[1] + y, t)
+        self.position[2] = lerp(self.position[2], self.target[2] + h, t)
 
     def setupCamera(self):
         width = glutGet(GLUT_WINDOW_WIDTH)
