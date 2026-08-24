@@ -44,12 +44,42 @@ class SubIsland:
         self.position = position
         self.size = size
         self.color = (random.uniform(0.2, 0.4), random.uniform(0.6, 0.9), random.uniform(0.2, 0.4))
+        
+        self.trees = []
+        if size > 15:
+            num_trees = random.randint(1, int(size / 4))
+            for _ in range(num_trees):
+                r = random.uniform(0, size / 2 * 0.8)
+                theta = random.uniform(0, 2 * math.pi)
+                tx = r * math.cos(theta)
+                ty = r * math.sin(theta)
+                tz = math.sqrt(max(0, (size / 2)**2 - r**2))
+                self.trees.append((tx, ty, tz))
 
     def draw(self):
         glPushMatrix()
         glTranslatef(self.position[0], self.position[1], self.position[2])
         glColor3f(*self.color)
         glutSolidSphere(self.size/2, 20, 20)
+        
+        for tx, ty, tz in self.trees:
+            glPushMatrix()
+            glTranslatef(tx, ty, tz)
+            
+            # Trunk
+            glColor3f(0.36, 0.25, 0.20)
+            glPushMatrix()
+            glTranslatef(0, 0, 0.5)
+            glScalef(0.4, 0.4, 1.0)
+            glutSolidCube(1.0)
+            glPopMatrix()
+            
+            # Leaves
+            glColor3f(0.1, random.uniform(0.3, 0.6), 0.1)
+            glTranslatef(0, 0, 1.2)
+            glutSolidSphere(1.2, 8, 8)
+            glPopMatrix()
+            
         glPopMatrix()
 
 class Island:
@@ -615,12 +645,45 @@ class Ship:
 
     def draw_destroyer(self):
         glPushMatrix()
-        glScalef(self.size[0], self.size[1], self.size[2])
+        
         if self.alive:
-            glColor3f(0.7, 0.7, 0.7)
+            hull_col = (0.6, 0.6, 0.6)
+            bridge_col = (0.7, 0.7, 0.7)
         else:
-            glColor3f(0.5, 0.5, 0.5)
+            hull_col = (0.4, 0.4, 0.4)
+            bridge_col = (0.4, 0.4, 0.4)
+
+        # Hull
+        glPushMatrix()
+        glColor3f(*hull_col)
+        glScalef(self.size[0] * 0.8, self.size[1], self.size[2] * 0.6)
         glutSolidCube(1.0)
+        glPopMatrix()
+
+        # Bow
+        glPushMatrix()
+        glColor3f(*hull_col)
+        glTranslatef(self.size[0] * 0.4, 0.0, 0.0)
+        glRotatef(90, 0, 1, 0)
+        glutSolidCone(self.size[1] / 2, self.size[0] * 0.25, 10, 10)
+        glPopMatrix()
+
+        # Bridge
+        glPushMatrix()
+        glColor3f(*bridge_col)
+        glTranslatef(-self.size[0] * 0.1, 0.0, self.size[2] * 0.4)
+        glScalef(self.size[0] * 0.25, self.size[1] * 0.8, self.size[2] * 0.5)
+        glutSolidCube(1.0)
+        glPopMatrix()
+
+        # Smoke stack
+        glPushMatrix()
+        glColor3f(0.2, 0.2, 0.2)
+        glTranslatef(-self.size[0] * 0.35, 0.0, self.size[2] * 0.5)
+        glScalef(0.3, 0.3, 1.0)
+        glutSolidCube(1.0)
+        glPopMatrix()
+
         glPopMatrix()
 
         look = math.degrees(math.atan2(self.target[1] - self.position[1], self.target[0] - self.position[0]) - self.heading)
@@ -629,22 +692,79 @@ class Ship:
             glPushMatrix()
             glTranslatef(turret[0], turret[1], turret[2])
             glRotatef(look, 0, 0, 1)
-            glScalef(0.7, 0.5, 0.5)
+            
+            # Turret Base
+            glPushMatrix()
+            glScalef(0.8, 0.6, 0.4)
             if self.alive:
-                glColor3f(0.2, 0.2, 0.2)
+                glColor3f(0.3, 0.3, 0.3)
             else:
                 glColor3f(0.1, 0.1, 0.1)
             glutSolidCube(1.0)
             glPopMatrix()
+            
+            # Gun Barrel
+            glPushMatrix()
+            glTranslatef(0.4, 0.0, 0.0)
+            glScalef(0.8, 0.1, 0.1)
+            glColor3f(0.1, 0.1, 0.1)
+            glutSolidCube(1.0)
+            glPopMatrix()
+            
+            glPopMatrix()
 
     def draw_battleship(self):
         glPushMatrix()
-        glScalef(self.size[0], self.size[1], self.size[2])
+        
         if self.alive:
-            glColor3f(0.6, 0.6, 0.6)
+            hull_col = (0.5, 0.5, 0.55)
+            bridge_col = (0.6, 0.6, 0.65)
+            tower_col = (0.7, 0.7, 0.75)
         else:
-            glColor3f(0.5, 0.5, 0.5)
+            hull_col = (0.3, 0.3, 0.35)
+            bridge_col = (0.35, 0.35, 0.4)
+            tower_col = (0.4, 0.4, 0.45)
+
+        # Main Hull
+        glPushMatrix()
+        glColor3f(*hull_col)
+        glScalef(self.size[0] * 0.85, self.size[1], self.size[2] * 0.6)
         glutSolidCube(1.0)
+        glPopMatrix()
+        
+        # Bow
+        glPushMatrix()
+        glColor3f(*hull_col)
+        glTranslatef(self.size[0] * 0.425, 0.0, 0.0)
+        glRotatef(90, 0, 1, 0)
+        glutSolidCone(self.size[1] / 2, self.size[0] * 0.15, 15, 15)
+        glPopMatrix()
+        
+        # Superstructure Level 1
+        glPushMatrix()
+        glColor3f(*bridge_col)
+        glTranslatef(0.0, 0.0, self.size[2] * 0.4)
+        glScalef(self.size[0] * 0.4, self.size[1] * 0.7, self.size[2] * 0.4)
+        glutSolidCube(1.0)
+        glPopMatrix()
+        
+        # Superstructure Level 2 (Conning Tower)
+        glPushMatrix()
+        glColor3f(*tower_col)
+        glTranslatef(self.size[0] * 0.1, 0.0, self.size[2] * 0.7)
+        glScalef(self.size[0] * 0.15, self.size[1] * 0.5, self.size[2] * 0.4)
+        glutSolidCube(1.0)
+        glPopMatrix()
+        
+        # Smoke Stacks
+        glColor3f(0.15, 0.15, 0.15)
+        for x_offset in [-self.size[0] * 0.05, -self.size[0] * 0.2]:
+            glPushMatrix()
+            glTranslatef(x_offset, 0.0, self.size[2] * 0.6)
+            glScalef(0.5, 0.5, 1.2)
+            glutSolidCube(1.0)
+            glPopMatrix()
+
         glPopMatrix()
 
         look = math.degrees(math.atan2(self.target[1] - self.position[1], self.target[0] - self.position[0]) - self.heading)
@@ -653,12 +773,26 @@ class Ship:
             glPushMatrix()
             glTranslatef(turret[0], turret[1], turret[2])
             glRotatef(look, 0, 0, 1)
-            glScalef(0.9, 0.6, 0.6)
+            
+            # Turret Base
+            glPushMatrix()
+            glScalef(1.2, 0.9, 0.6)
             if self.alive:
-                glColor3f(0.2, 0.2, 0.2)
+                glColor3f(0.3, 0.3, 0.3)
             else:
                 glColor3f(0.1, 0.1, 0.1)
             glutSolidCube(1.0)
+            glPopMatrix()
+            
+            # Double Gun Barrels
+            glColor3f(0.1, 0.1, 0.1)
+            for y_offset in [-0.25, 0.25]:
+                glPushMatrix()
+                glTranslatef(0.6, y_offset, 0.0)
+                glScalef(1.2, 0.15, 0.15)
+                glutSolidCube(1.0)
+                glPopMatrix()
+                
             glPopMatrix()
 
     def draw(self):
@@ -692,8 +826,6 @@ class Ships_Handler:
     def draw(self):
         for ship in self.ships:
             ship.draw()
-
-
 
 class Player:
     def __init__(self, position, rotation, ship_type=SHIP_TYPE.DESTROYER):
