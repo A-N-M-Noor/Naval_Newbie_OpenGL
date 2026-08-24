@@ -1,16 +1,11 @@
 from __future__ import annotations
-
 from OpenGL.GL import *
 from OpenGL.GLUT import *
 from OpenGL.GLU import *
-
 from utils import *
 from enum import Enum
-
 from particles import Particle, Particles
-
 import math, random
-
 from stats_handler import StatsHandler
 
 _particles_manager : Particles = None
@@ -43,18 +38,28 @@ class SubIsland:
     def __init__(self, position, size):
         self.position = position
         self.size = size
-        self.color = (random.uniform(0.2, 0.4), random.uniform(0.6, 0.9), random.uniform(0.2, 0.4))
+        self.color = (random.uniform(0.18, 0.28), random.uniform(0.45, 0.65), random.uniform(0.18, 0.28))
         
         self.trees = []
-        if size > 15:
-            num_trees = random.randint(1, int(size / 4))
+        if size > 10:
+            num_trees = random.randint(int(size / 3), int(size * 1.2))
             for _ in range(num_trees):
-                r = random.uniform(0, size / 2 * 0.8)
+                r = random.uniform(0, size / 2 * 0.88)
                 theta = random.uniform(0, 2 * math.pi)
                 tx = r * math.cos(theta)
                 ty = r * math.sin(theta)
-                tz = math.sqrt(max(0, (size / 2)**2 - r**2))
-                self.trees.append((tx, ty, tz))
+                tz = math.sqrt(max(0.0, (size / 2)**2 - r**2))
+                
+                scale = random.uniform(1.2, 2.2)
+                tilt_ang = random.uniform(0, 360)
+                tilt_amt = random.uniform(0, 15)
+                foliage_tint = (
+                    random.uniform(0.08, 0.18),
+                    random.uniform(0.30, 0.52),
+                    random.uniform(0.08, 0.18)
+                )
+                tree_type = random.choice(["pine", "palm", "broadleaf"])
+                self.trees.append((tx, ty, tz, scale, tilt_ang, tilt_amt, foliage_tint, tree_type))
 
     def draw(self):
         glPushMatrix()
@@ -62,22 +67,67 @@ class SubIsland:
         glColor3f(*self.color)
         glutSolidSphere(self.size/2, 20, 20)
         
-        for tx, ty, tz in self.trees:
+        for tx, ty, tz, scale, tilt_ang, tilt_amt, foliage_tint, tree_type in self.trees:
             glPushMatrix()
-            glTranslatef(tx, ty, tz)
-            
-            # Trunk
-            glColor3f(0.36, 0.25, 0.20)
-            glPushMatrix()
-            glTranslatef(0, 0, 0.5)
-            glScalef(0.4, 0.4, 1.0)
-            glutSolidCube(1.0)
-            glPopMatrix()
-            
-            # Leaves
-            glColor3f(0.1, random.uniform(0.3, 0.6), 0.1)
-            glTranslatef(0, 0, 1.2)
-            glutSolidSphere(1.2, 8, 8)
+            glTranslatef(tx, ty, tz - 0.2)
+            glRotatef(tilt_ang, 0, 0, 1)
+            glRotatef(tilt_amt, 1, 0, 0)
+            glScalef(scale, scale, scale)
+
+            if tree_type == "palm":
+                glColor3f(0.38, 0.26, 0.16)
+                for i in range(4):
+                    glPushMatrix()
+                    glTranslatef(i * 0.12, 0, i * 0.7)
+                    glScalef(0.28 - i * 0.03, 0.28 - i * 0.03, 0.8)
+                    glutSolidCube(1.0)
+                    glPopMatrix()
+
+                glColor3f(*foliage_tint)
+                for frond_i in range(6):
+                    glPushMatrix()
+                    glTranslatef(0.48, 0, 2.7)
+                    glRotatef(frond_i * 60, 0, 0, 1)
+                    glRotatef(35, 0, 1, 0)
+                    glScalef(1.8, 0.45, 0.15)
+                    glutSolidCube(1.0)
+                    glPopMatrix()
+
+            elif tree_type == "pine":
+                glColor3f(0.30, 0.20, 0.12)
+                glPushMatrix()
+                glTranslatef(0, 0, 0.8)
+                glScalef(0.3, 0.3, 1.6)
+                glutSolidCube(1.0)
+                glPopMatrix()
+
+                glColor3f(*foliage_tint)
+                for layer, (lz, base_r, cone_h) in enumerate([(1.1, 1.5, 1.8), (1.9, 1.2, 1.5), (2.6, 0.85, 1.3)]):
+                    glPushMatrix()
+                    glTranslatef(0, 0, lz)
+                    glutSolidCone(base_r, cone_h, 8, 4)
+                    glPopMatrix()
+
+            else:
+                glColor3f(0.34, 0.22, 0.14)
+                glPushMatrix()
+                glTranslatef(0, 0, 1.0)
+                glScalef(0.38, 0.38, 2.0)
+                glutSolidCube(1.0)
+                glPopMatrix()
+
+                glColor3f(*foliage_tint)
+                for cx, cy, cz, cr in [
+                    (0.0, 0.0, 2.5, 1.4),
+                    (0.5, 0.3, 2.3, 1.0),
+                    (-0.4, -0.4, 2.2, 1.1),
+                    (0.0, 0.0, 3.2, 0.9)
+                ]:
+                    glPushMatrix()
+                    glTranslatef(cx, cy, cz)
+                    glutSolidSphere(cr, 8, 8)
+                    glPopMatrix()
+
             glPopMatrix()
             
         glPopMatrix()
@@ -87,7 +137,6 @@ class Island:
         self.position = position
         self.size = size
         self.sub_count = sub_count
-
         self.sub_islands = []
 
         for _ in range(sub_count):
@@ -114,7 +163,6 @@ class Bullets_Handler:
     def add_bullet(self, bullet):
         self.bullets.append(bullet)
 
-
     def update(self, player_ship, dt):
         global _particles_manager
 
@@ -127,7 +175,7 @@ class Bullets_Handler:
                 bullet.explode_water()
                 del self.bullets[i]
 
-            if bullet.position[2] < 10: #ship level
+            if bullet.position[2] < 10:
                 global _ships_handler
                 deleted = False
                 for ship in _ships_handler.ships + [player_ship]:
@@ -147,7 +195,7 @@ class Bullets_Handler:
                     del self.bullets[i]
                     continue
 
-            if bullet.position[2] < 20: #island level 
+            if bullet.position[2] < 20:
                 global _islands
                 deleted = False
                 for island in _islands:
@@ -181,10 +229,7 @@ class Bullet:
 
         self.trail_segments = [self.position.copy()]
         self.player_bullet = player_bullet
-        
         self.damage = damage
-
-
         self.is_torpedo = False
 
     def get_bullet_est_time(self, target):
@@ -194,31 +239,26 @@ class Bullet:
         return t
 
     def set_bullet_trajectory(self, target):
-            position = self.position
-            
-            self.dir = [target[0] - position[0], target[1] - position[1]]
-    
-            d = math.sqrt(self.dir[0]**2 + self.dir[1]**2)
-            h = position[2] - target[2]
-            if d != 0:
-                self.dir[0] /= d
-                self.dir[1] /= d
-    
-    
-            D = v**4 + 2* (v**2) * g * h - (g**2) * (d**2)
-            if D >= 0:
-                vf = d * math.sqrt( (v**2 + g*h + math.sqrt(D)) / (2 * (d**2 + h**2)) )
-                vz = (g*d) / (2*vf) - (h*vf) / d
-    
-                self.velocity = [vf * self.dir[0], vf * self.dir[1], vz]
-                self.h_spd = vf
-                return True
-            return False
+        position = self.position
+        self.dir = [target[0] - position[0], target[1] - position[1]]
+        d = math.sqrt(self.dir[0]**2 + self.dir[1]**2)
+        h = position[2] - target[2]
+        
+        if d != 0:
+            self.dir[0] /= d
+            self.dir[1] /= d
 
+        D = v**4 + 2* (v**2) * g * h - (g**2) * (d**2)
+        if D >= 0:
+            vf = d * math.sqrt( (v**2 + g*h + math.sqrt(D)) / (2 * (d**2 + h**2)) )
+            vz = (g*d) / (2*vf) - (h*vf) / d
+            self.velocity = [vf * self.dir[0], vf * self.dir[1], vz]
+            self.h_spd = vf
+            return True
+        return False
 
     def explode_fire(self):
         global _particles_manager
-
         if _particles_manager is not None:
             _particles_manager.add_particle_p(
                 position=[self.position[0], self.position[1], self.position[2]],
@@ -230,7 +270,6 @@ class Bullet:
 
     def explode_water(self):
         global _particles_manager
-
         if _particles_manager is not None:
             _particles_manager.add_particle_p(
                 position=[self.position[0], self.position[1], 0],
@@ -243,30 +282,26 @@ class Bullet:
     def set_torpedo_trajectory(self, target):
         self.is_torpedo = True
         self.damage *= 4
-        
         position = self.position
         self.dir = [target[0] - position[0], target[1] - position[1], 0]
-
         self.dir = set_mag(self.dir, 1.0)
-
         self.h_spd = v_tpd
         self.velocity = [self.dir[0] * v_tpd, self.dir[1] * v_tpd, 0.0]
-
         return True
 
     def is_col_island(self, island: Island):
-            for sub_island in island.sub_islands:
-                if dist_3D(self.position, sub_island.position) < (sub_island.size/2):
-                    dir = [self.position[0] - sub_island.position[0], self.position[1] - sub_island.position[1], self.position[2] - sub_island.position[2]]
-                    dir = set_mag(dir, sub_island.size/2)
-                    self.position[0] = sub_island.position[0] + dir[0]
-                    self.position[1] = sub_island.position[1] + dir[1]
-                    self.position[2] = sub_island.position[2] + dir[2]
+        for sub_island in island.sub_islands:
+            if dist_3D(self.position, sub_island.position) < (sub_island.size/2):
+                dir = [self.position[0] - sub_island.position[0], self.position[1] - sub_island.position[1], self.position[2] - sub_island.position[2]]
+                dir = set_mag(dir, sub_island.size/2)
+                self.position[0] = sub_island.position[0] + dir[0]
+                self.position[1] = sub_island.position[1] + dir[1]
+                self.position[2] = sub_island.position[2] + dir[2]
 
-                    if self.is_torpedo:
-                        self.position[2] = 0.1
-                    return True
-            return False
+                if self.is_torpedo:
+                    self.position[2] = 0.1
+                return True
+        return False
     
     def collide_island(self, island: Island):
         if cube_collide(self.position, island.position, island.size*2):
@@ -291,14 +326,12 @@ class Bullet:
         global _particles_manager
         if _particles_manager is None:
             return
-    
         for _ in range(quantity):
             x = random.uniform(-spread, spread)
             y = random.uniform(-spread, spread)
             particle_position = [pos[0] + x, pos[1] + y, 0]
             a = random.uniform(0, 2 * math.pi)
             particle_velocity = [math.cos(a) * diverge, math.sin(a) * diverge, 0]
-
             _particles_manager.add_particle_p(
                 position=particle_position, 
                 velocity=particle_velocity, 
@@ -308,7 +341,6 @@ class Bullet:
             
     def update(self, dt):
         self.last_position = self.position.copy()
-
         self.position[0] += self.velocity[0] * dt
         self.position[1] += self.velocity[1] * dt
         self.position[2] += self.velocity[2] * dt
@@ -318,7 +350,6 @@ class Bullet:
             self.position[2] = 0.0
 
         self.distance_travelled += self.h_spd * dt
-
         self.trail_segments.append(self.position.copy())
 
         if len(self.trail_segments) > 10:
@@ -363,33 +394,24 @@ class Ship:
         self.last_position = position.copy()
         self.heading = rotation
         self.last_heading = rotation
-
         self.size = [6.0, 1.5, 1.5] if ship_type == SHIP_TYPE.DESTROYER else [10.0, 2.5, 1.7]
-
         self.max_speed = 5.0 if ship_type == SHIP_TYPE.DESTROYER else 2.50
         self.acceleration = 2.0 if ship_type == SHIP_TYPE.DESTROYER else 1.0
         self.max_turning_speed = math.pi/4 if ship_type == SHIP_TYPE.DESTROYER else math.pi/8
         self.turning_acceleration = math.pi/8 if ship_type == SHIP_TYPE.DESTROYER else math.pi/16
-
         self.speed = 0.0
         self.turn = 0.0
-
         self.max_hp = 100 if ship_type == SHIP_TYPE.DESTROYER else 200
         self.hp = self.max_hp
         self.damage = 10 if ship_type == SHIP_TYPE.DESTROYER else 20
-
         self.reload_time = 4.0 if ship_type == SHIP_TYPE.DESTROYER else 8.0
         self.load_status = 1.0
-
         self.torpedo_damage = 20 if ship_type == SHIP_TYPE.DESTROYER else 40
         self.torpedo_reload_time = self.reload_time * 5.0
         self.torpedo_load_status = 1.0
-        
         self.throttle = 0.0
         self.steer = 0.0
-
         self.target = [0.0, 0.0, 0.0]
-
         self.turrets = []
 
         if ship_type == SHIP_TYPE.DESTROYER:
@@ -401,14 +423,12 @@ class Ship:
 
         self.stuck = False
         self.stuck_reverse = 30.0
-
         self.on_screen = True
         self.alive = True
     
     def move(self, throttle, steer, target):
         self.throttle = clamp(throttle, -1.0, 1.0)
         self.steer = clamp(steer, -1.0, 1.0)
-
         self.target[0] = target[0]
         self.target[1] = target[1]
 
@@ -416,14 +436,12 @@ class Ship:
         global _particles_manager
         if _particles_manager is None:
             return
-    
         for _ in range(quantity):
             x = random.uniform(-spread, spread)
             y = random.uniform(-spread, spread)
             particle_position = [pos[0] + x, pos[1] + y, 0]
             a = random.uniform(0, 2 * math.pi)
             particle_velocity = [math.cos(a) * diverge, math.sin(a) * diverge, 0]
-
             _particles_manager.add_particle_p(
                 position=particle_position, 
                 velocity=particle_velocity, 
@@ -435,11 +453,9 @@ class Ship:
         global _particles_manager
         if _particles_manager is None:
             return
-
         for _ in range(quantity):
             particle_position = get_random_in_box_r(self.position, self.size, self.heading)
             particle_velocity = [0.0, 0.0, random.uniform(1.0, 2.0)]
-
             _particles_manager.add_particle_p(
                 position=particle_position, 
                 velocity=particle_velocity, 
@@ -483,8 +499,8 @@ class Ship:
     
     def move_towards_point(self, target_point, player_pos, dt):
         t_ang = math.atan2(target_point[1] - self.position[1], target_point[0] - self.position[0])
-
         ang_diff = t_ang - self.heading
+        
         if ang_diff > math.pi:
             ang_diff -= 2 * math.pi
         elif ang_diff < -math.pi:
@@ -505,7 +521,6 @@ class Ship:
     def estimate_pos_after_t(self, ship: Ship, t, dt):
         spd = ship.speed
         turn = ship.turn
-
         ps = ship.position.copy()
         ph = ship.heading
         _t = 0
@@ -514,7 +529,6 @@ class Ship:
             ps[0] += spd * math.cos(ph) * dt
             ps[1] += spd * math.sin(ph) * dt
             ph += turn * dt
-
         return ps
 
     def ship_ai(self, player_ship, dt):
@@ -523,7 +537,6 @@ class Ship:
         
         dst_plr = dist_2D(self.position, player_ship.position)
         global _islands
-
         closest_island = _islands[0]
         closest_dist = dist_2D(self.position, closest_island.position)
         
@@ -536,18 +549,15 @@ class Ship:
         dst_isl = closest_dist
         ang_isl = math.atan2(closest_island.position[1] - self.position[1], closest_island.position[0] - self.position[0])
         ang_plr = math.atan2(player_ship.position[1] - self.position[1], player_ship.position[0] - self.position[0])
-
         target_point = player_ship.position
 
         if dst_isl < dst_plr:
             ang_diff = ang_isl - self.heading
             ang_offs = closest_island.size / dst_isl
-
             if abs(ang_plr - ang_isl) < ang_offs:
                 new_ang = ang_isl + ang_offs if ang_diff < 0 else ang_isl - ang_offs
                 target_point = [self.position[0] + dst_isl * math.cos(new_ang),
                                 self.position[1] + dst_isl * math.sin(new_ang)]
-            
 
         self.move_towards_point(target_point, player_ship.position, dt)
 
@@ -559,17 +569,14 @@ class Ship:
                 accuracy = random.uniform(0.0, 0.5)
                 for turret_pos in t_p:
                     bullet = Bullet(position=[turret_pos[0], turret_pos[1], turret_pos[2]], damage=self.damage, player_bullet=False)
-
                     _t = bullet.get_bullet_est_time(player_ship.position)
                     est_pos = self.estimate_pos_after_t(player_ship, _t * accuracy, dt)
                     bullet.set_bullet_trajectory(get_random_in_box_r(est_pos, scale_nD(player_ship.size, [2.5, 3, 0.1]), player_ship.heading))
                     _bullets_manager.add_bullet(bullet)
-        
 
     def dying(self, dt):
         if not self.on_screen:
             return
-        
         self.position[2] -= 0.25 * dt
         self.add_fire(init_size=1, lifetime=(1.0, 2.0), quantity=3)
         if self.position[2] < -self.size[2]/2:
@@ -578,10 +585,8 @@ class Ship:
     def update(self, dt):
         self.load_status += dt / self.reload_time
         self.load_status = min(self.load_status, 1.0)
-
         self.torpedo_load_status += dt / self.torpedo_reload_time
         self.torpedo_load_status = min(self.torpedo_load_status, 1.0)
-
         self.update_controls(dt)
 
         if not self.alive:
@@ -604,20 +609,17 @@ class Ship:
                     dir = set_mag(dir, island.size/2)
                     self.position[0] = island.position[0] + dir[0]
                     self.position[1] = island.position[1] + dir[1]
-
                     self.speed *= 0.5
                     self.stuck = True
 
     def take_damage(self, damage):
         global _stats_handler
-
         self.hp -= damage
         if not self.is_player and _stats_handler:
             _stats_handler.credit_balance(damage/75)       
 
         if self.hp <= 0:
             self.hp = 0
-
             if self.alive:
                 if not self.is_player and _stats_handler is not None:
                     _stats_handler.credit_balance(10 if self.ship_type == SHIP_TYPE.DESTROYER else 17)
@@ -645,42 +647,84 @@ class Ship:
 
     def draw_destroyer(self):
         glPushMatrix()
-        
         if self.alive:
-            hull_col = (0.6, 0.6, 0.6)
-            bridge_col = (0.7, 0.7, 0.7)
+            hull_dark = (0.22, 0.24, 0.26)
+            deck_col = (0.48, 0.50, 0.52)
+            super_col = (0.58, 0.60, 0.63)
+            trim_col = (0.15, 0.15, 0.15)
         else:
-            hull_col = (0.4, 0.4, 0.4)
-            bridge_col = (0.4, 0.4, 0.4)
+            hull_dark = (0.16, 0.16, 0.16)
+            deck_col = (0.28, 0.28, 0.28)
+            super_col = (0.33, 0.33, 0.33)
+            trim_col = (0.10, 0.10, 0.10)
 
-        # Hull
         glPushMatrix()
-        glColor3f(*hull_col)
-        glScalef(self.size[0] * 0.8, self.size[1], self.size[2] * 0.6)
+        glColor3f(*hull_dark)
+        glTranslatef(-self.size[0] * 0.05, 0.0, -self.size[2] * 0.2)
+        glScalef(self.size[0] * 0.78, self.size[1] * 0.9, self.size[2] * 0.4)
         glutSolidCube(1.0)
         glPopMatrix()
 
-        # Bow
         glPushMatrix()
-        glColor3f(*hull_col)
-        glTranslatef(self.size[0] * 0.4, 0.0, 0.0)
+        glColor3f(*deck_col)
+        glTranslatef(-self.size[0] * 0.05, 0.0, self.size[2] * 0.05)
+        glScalef(self.size[0] * 0.78, self.size[1] * 0.92, self.size[2] * 0.15)
+        glutSolidCube(1.0)
+        glPopMatrix()
+
+        glPushMatrix()
+        glColor3f(*deck_col)
+        glTranslatef(self.size[0] * 0.34, 0.0, -self.size[2] * 0.075)
         glRotatef(90, 0, 1, 0)
-        glutSolidCone(self.size[1] / 2, self.size[0] * 0.25, 10, 10)
+        glScalef(self.size[2] * 0.4, self.size[1] * 0.46, self.size[0] * 0.26)
+        glutSolidCone(1.0, 1.0, 16, 16)
         glPopMatrix()
 
-        # Bridge
         glPushMatrix()
-        glColor3f(*bridge_col)
-        glTranslatef(-self.size[0] * 0.1, 0.0, self.size[2] * 0.4)
-        glScalef(self.size[0] * 0.25, self.size[1] * 0.8, self.size[2] * 0.5)
+        glColor3f(*deck_col)
+        glTranslatef(-self.size[0] * 0.44, 0.0, -self.size[2] * 0.075)
+        glRotatef(-90, 0, 1, 0)
+        glScalef(self.size[2] * 0.4, self.size[1] * 0.46, self.size[0] * 0.14)
+        glutSolidCone(1.0, 1.0, 16, 16)
+        glPopMatrix()
+
+        glPushMatrix()
+        glColor3f(*super_col)
+        glTranslatef(self.size[0] * 0.08, 0.0, self.size[2] * 0.25)
+        glScalef(self.size[0] * 0.22, self.size[1] * 0.6, self.size[2] * 0.35)
         glutSolidCube(1.0)
         glPopMatrix()
 
-        # Smoke stack
         glPushMatrix()
-        glColor3f(0.2, 0.2, 0.2)
-        glTranslatef(-self.size[0] * 0.35, 0.0, self.size[2] * 0.5)
-        glScalef(0.3, 0.3, 1.0)
+        glColor3f(0.1, 0.15, 0.2)
+        glTranslatef(self.size[0] * 0.19, 0.0, self.size[2] * 0.3)
+        glScalef(0.05, self.size[1] * 0.5, self.size[2] * 0.15)
+        glutSolidCube(1.0)
+        glPopMatrix()
+
+        glPushMatrix()
+        glColor3f(*super_col)
+        glTranslatef(-self.size[0] * 0.12, 0.0, self.size[2] * 0.35)
+        glRotatef(-10, 0, 1, 0)
+        glScalef(0.4, 0.3, 0.8)
+        glutSolidCube(1.0)
+        glColor3f(*trim_col)
+        glTranslatef(0.0, 0.0, 0.5)
+        glScalef(1.05, 1.05, 0.15)
+        glutSolidCube(1.0)
+        glPopMatrix()
+
+        glPushMatrix()
+        glColor3f(*trim_col)
+        glTranslatef(self.size[0] * 0.02, 0.0, self.size[2] * 0.6)
+        glScalef(0.05, 0.05, 0.8)
+        glutSolidCube(1.0)
+        glPopMatrix()
+
+        glPushMatrix()
+        glColor3f(*super_col)
+        glTranslatef(-self.size[0] * 0.28, 0.0, self.size[2] * 0.2)
+        glScalef(self.size[0] * 0.15, self.size[1] * 0.5, self.size[2] * 0.2)
         glutSolidCube(1.0)
         glPopMatrix()
 
@@ -692,23 +736,35 @@ class Ship:
             glPushMatrix()
             glTranslatef(turret[0], turret[1], turret[2])
             glRotatef(look, 0, 0, 1)
-            
-            # Turret Base
+
             glPushMatrix()
-            glScalef(0.8, 0.6, 0.4)
-            if self.alive:
-                glColor3f(0.3, 0.3, 0.3)
-            else:
-                glColor3f(0.1, 0.1, 0.1)
+            glColor3f(0.28, 0.30, 0.32)
+            glTranslatef(0.0, 0.0, -0.15)
+            glScalef(0.7, 0.7, 0.3)
             glutSolidCube(1.0)
             glPopMatrix()
             
-            # Gun Barrel
             glPushMatrix()
-            glTranslatef(0.4, 0.0, 0.0)
-            glScalef(0.8, 0.1, 0.1)
-            glColor3f(0.1, 0.1, 0.1)
+            glScalef(0.85, 0.60, 0.38)
+            if self.alive:
+                glColor3f(0.38, 0.40, 0.42)
+            else:
+                glColor3f(0.18, 0.18, 0.18)
             glutSolidCube(1.0)
+            glPopMatrix()
+            
+            glPushMatrix()
+            glTranslatef(0.36, 0.0, 0.02)
+            glColor3f(0.15, 0.15, 0.15)
+            glScalef(0.18, 0.18, 0.18)
+            glutSolidSphere(1.0, 6, 6)
+            glPopMatrix()
+
+            glPushMatrix()
+            glTranslatef(0.82, 0.0, 0.02)
+            glRotatef(90, 0, 1, 0)
+            glColor3f(0.12, 0.12, 0.12)
+            glutSolidCone(0.08, 0.95, 8, 8)
             glPopMatrix()
             
             glPopMatrix()
@@ -717,51 +773,101 @@ class Ship:
         glPushMatrix()
         
         if self.alive:
-            hull_col = (0.5, 0.5, 0.55)
-            bridge_col = (0.6, 0.6, 0.65)
-            tower_col = (0.7, 0.7, 0.75)
+            hull_dark = (0.24, 0.25, 0.27)
+            deck_col = (0.50, 0.52, 0.54)
+            super_col = (0.62, 0.64, 0.66)
+            tower_col = (0.70, 0.72, 0.74)
+            trim_col = (0.15, 0.15, 0.15)
         else:
-            hull_col = (0.3, 0.3, 0.35)
-            bridge_col = (0.35, 0.35, 0.4)
-            tower_col = (0.4, 0.4, 0.45)
+            hull_dark = (0.16, 0.16, 0.16)
+            deck_col = (0.28, 0.28, 0.28)
+            super_col = (0.32, 0.32, 0.32)
+            tower_col = (0.38, 0.38, 0.38)
+            trim_col = (0.10, 0.10, 0.10)
 
-        # Main Hull
         glPushMatrix()
-        glColor3f(*hull_col)
-        glScalef(self.size[0] * 0.85, self.size[1], self.size[2] * 0.6)
+        glColor3f(*hull_dark)
+        glTranslatef(-self.size[0] * 0.02, 0.0, -self.size[2] * 0.25)
+        glScalef(self.size[0] * 0.84, self.size[1] * 0.96, self.size[2] * 0.45)
+        glutSolidCube(1.0)
+        glPopMatrix()
+
+        glPushMatrix()
+        glColor3f(*deck_col)
+        glTranslatef(-self.size[0] * 0.02, 0.0, 0.0)
+        glScalef(self.size[0] * 0.84, self.size[1] * 0.92, self.size[2] * 0.2)
         glutSolidCube(1.0)
         glPopMatrix()
         
-        # Bow
         glPushMatrix()
-        glColor3f(*hull_col)
-        glTranslatef(self.size[0] * 0.425, 0.0, 0.0)
+        glColor3f(*deck_col)
+        glTranslatef(self.size[0] * 0.4, 0.0, -self.size[2] * 0.1)
         glRotatef(90, 0, 1, 0)
-        glutSolidCone(self.size[1] / 2, self.size[0] * 0.15, 15, 15)
+        glScalef(self.size[2] * 0.45, self.size[1] * 0.46, self.size[0] * 0.22)
+        glutSolidCone(1.0, 1.0, 20, 20)
+        glPopMatrix()
+
+        glPushMatrix()
+        glColor3f(*deck_col)
+        glTranslatef(-self.size[0] * 0.44, 0.0, -self.size[2] * 0.1)
+        glRotatef(-90, 0, 1, 0)
+        glScalef(self.size[2] * 0.45, self.size[1] * 0.46, self.size[0] * 0.12)
+        glutSolidCone(1.0, 1.0, 20, 20)
         glPopMatrix()
         
-        # Superstructure Level 1
         glPushMatrix()
-        glColor3f(*bridge_col)
-        glTranslatef(0.0, 0.0, self.size[2] * 0.4)
-        glScalef(self.size[0] * 0.4, self.size[1] * 0.7, self.size[2] * 0.4)
+        glColor3f(*super_col)
+        glTranslatef(0.0, 0.0, self.size[2] * 0.25)
+        glScalef(self.size[0] * 0.45, self.size[1] * 0.7, self.size[2] * 0.3)
         glutSolidCube(1.0)
         glPopMatrix()
         
-        # Superstructure Level 2 (Conning Tower)
         glPushMatrix()
         glColor3f(*tower_col)
-        glTranslatef(self.size[0] * 0.1, 0.0, self.size[2] * 0.7)
+        glTranslatef(self.size[0] * 0.12, 0.0, self.size[2] * 0.55)
         glScalef(self.size[0] * 0.15, self.size[1] * 0.5, self.size[2] * 0.4)
         glutSolidCube(1.0)
         glPopMatrix()
+
+        glPushMatrix()
+        glColor3f(0.1, 0.15, 0.2)
+        glTranslatef(self.size[0] * 0.195, 0.0, self.size[2] * 0.6)
+        glScalef(0.05, self.size[1] * 0.4, self.size[2] * 0.15)
+        glutSolidCube(1.0)
+        glPopMatrix()
         
-        # Smoke Stacks
-        glColor3f(0.15, 0.15, 0.15)
-        for x_offset in [-self.size[0] * 0.05, -self.size[0] * 0.2]:
+        for x_offset in [-self.size[0] * 0.05, -self.size[0] * 0.18]:
             glPushMatrix()
-            glTranslatef(x_offset, 0.0, self.size[2] * 0.6)
-            glScalef(0.5, 0.5, 1.2)
+            glColor3f(*super_col)
+            glTranslatef(x_offset, 0.0, self.size[2] * 0.5)
+            glRotatef(-8, 0, 1, 0)
+            glScalef(0.65, 0.45, 0.9)
+            glutSolidCube(1.0)
+            glColor3f(*trim_col)
+            glTranslatef(0.0, 0.0, 0.5)
+            glScalef(1.05, 1.05, 0.15)
+            glutSolidCube(1.0)
+            glPopMatrix()
+
+        glPushMatrix()
+        glColor3f(*trim_col)
+        glTranslatef(self.size[0] * 0.05, 0.0, self.size[2] * 0.9)
+        glScalef(0.1, 0.1, 0.8)
+        glutSolidCube(1.0)
+        glTranslatef(0.0, 0.0, 0.4)
+        glScalef(2.5, 4.5, 0.2)
+        glutSolidCube(1.0)
+        glPopMatrix()
+
+        for sx, sy in [(0.1, 1.0), (0.1, -1.0), (-0.1, 1.0), (-0.1, -1.0)]:
+            glPushMatrix()
+            glColor3f(*super_col)
+            glTranslatef(self.size[0] * sx, self.size[1] * 0.35 * sy, self.size[2] * 0.3)
+            glScalef(0.4, 0.4, 0.3)
+            glutSolidCube(1.0)
+            glColor3f(0.15, 0.15, 0.15)
+            glTranslatef(0.3, 0.0, 0.0)
+            glScalef(0.8, 0.1, 0.1)
             glutSolidCube(1.0)
             glPopMatrix()
 
@@ -773,24 +879,36 @@ class Ship:
             glPushMatrix()
             glTranslatef(turret[0], turret[1], turret[2])
             glRotatef(look, 0, 0, 1)
-            
-            # Turret Base
+
             glPushMatrix()
-            glScalef(1.2, 0.9, 0.6)
-            if self.alive:
-                glColor3f(0.3, 0.3, 0.3)
-            else:
-                glColor3f(0.1, 0.1, 0.1)
+            glColor3f(0.30, 0.32, 0.34)
+            glTranslatef(0.0, 0.0, -0.22)
+            glScalef(1.25, 1.25, 0.35)
             glutSolidCube(1.0)
             glPopMatrix()
             
-            # Double Gun Barrels
-            glColor3f(0.1, 0.1, 0.1)
-            for y_offset in [-0.25, 0.25]:
+            glPushMatrix()
+            glScalef(1.35, 0.95, 0.48)
+            if self.alive:
+                glColor3f(0.42, 0.44, 0.46)
+            else:
+                glColor3f(0.20, 0.20, 0.20)
+            glutSolidCube(1.0)
+            glPopMatrix()
+            
+            for y_offset in [-0.26, 0.26]:
                 glPushMatrix()
-                glTranslatef(0.6, y_offset, 0.0)
-                glScalef(1.2, 0.15, 0.15)
-                glutSolidCube(1.0)
+                glTranslatef(0.60, y_offset, 0.02)
+                glColor3f(0.15, 0.15, 0.15)
+                glScalef(0.22, 0.22, 0.22)
+                glutSolidSphere(1.0, 6, 6)
+                glPopMatrix()
+
+                glPushMatrix()
+                glTranslatef(1.22, y_offset, 0.02)
+                glRotatef(90, 0, 1, 0)
+                glColor3f(0.10, 0.10, 0.10)
+                glutSolidCone(0.12, 1.35, 10, 10)
                 glPopMatrix()
                 
             glPopMatrix()
@@ -830,12 +948,9 @@ class Ships_Handler:
 class Player:
     def __init__(self, position, rotation, ship_type=SHIP_TYPE.DESTROYER):
         global _stats_handler
-
         self.ship = Ship(ship_type, position, rotation)
         self.ship.is_player = True
-
         self.stats = _stats_handler.get_ship_stats(ship_type)
-
         _stats_handler.import_ship_stats(self.ship)
 
     def update(self, thr, steer, target, dt):
@@ -847,7 +962,6 @@ class Player:
 
     def switch_ship(self):
         global _stats_handler
-
         if self.ship.ship_type == SHIP_TYPE.BATTLESHIP:
             new_ship = Ship(SHIP_TYPE.DESTROYER, self.ship.position.copy(), self.ship.heading)
         else:
@@ -855,5 +969,4 @@ class Player:
 
         new_ship.is_player = True
         self.ship = new_ship
-
         _stats_handler.import_ship_stats(self.ship)
