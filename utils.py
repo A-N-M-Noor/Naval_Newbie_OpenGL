@@ -95,8 +95,15 @@ def begin2D(WIDTH, HEIGHT):
     glPushMatrix()
     glLoadIdentity()
     glDisable(GL_DEPTH_TEST)
+    # 2D overlays are flat art, not surfaces in the world: nothing here sets a
+    # normal, so with the scene's lighting still on they would be shaded by
+    # whatever normal happened to be left over from the last 3D draw. Turning
+    # lighting off makes every glColor3f() in the UI mean exactly what it says.
+    glPushAttrib(GL_LIGHTING_BIT)
+    glDisable(GL_LIGHTING)
 
 def end2D():
+    glPopAttrib()
     glPopMatrix()
     glMatrixMode(GL_PROJECTION)
     glPopMatrix()

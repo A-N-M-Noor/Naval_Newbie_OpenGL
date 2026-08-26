@@ -10,8 +10,10 @@ from utils import *
 from inputs_handler import KeyboardInput, MouseInput
 from camera_controller import CameraController
 from entity_handler import Ship, Ships_Handler, SHIP_TYPE, Player, Bullet, Bullets_Handler, Island
-from entity_handler import set_ships_handler, set_particles_manager, set_bullets_manager, set_islands, set_stats_handler
+from entity_handler import set_ships_handler, set_particles_manager, set_bullets_manager, set_islands, set_stats_handler, set_camera_pos
 from particles import Particle, Particles
+from render_utils import init_lighting, place_lights, begin_unlit, end_unlit
+import ship_models as ship_gfx
 
 from stats_handler import StatsHandler
 
@@ -182,9 +184,35 @@ class GameController:
             self.player.switch_ship()
             self.stats.set_ship_type(self.player.ship.ship_type)
 
-    def show_menu(self):
+    def begin_scene(self):
+        """
+        Set up the view, then the lights, then tell the entities where the eye is.
+
+        Order matters. GL_POSITION is multiplied by the modelview matrix, so the
+        lights have to be placed *after* gluLookAt() or they end up welded to the
+        camera and the whole scene looks like it is wearing a headlamp. The camera
+        position goes to the entity module so islands and ships can pick a level
+        of detail from how far away they actually are.
+        """
         self.cam.setupCamera()
-        
+        place_lights()
+        set_camera_pos((self.cam.position[0], self.cam.position[1],
+                        self.cam.position[2]))
+
+    def draw_sea(self, extent=1000.0):
+        """The water plane. Needs a normal now that the scene is lit."""
+        glNormal3f(0.0, 0.0, 1.0)
+        glBegin(GL_QUADS)
+        glColor3f(0.0, 0.62, 0.86)
+        glVertex3f(-extent, -extent, 0)
+        glVertex3f(-extent, extent, 0)
+        glVertex3f(extent, extent, 0)
+        glVertex3f(extent, -extent, 0)
+        glEnd()
+
+    def show_menu(self):
+        self.begin_scene()
+
         self.cam.distance = 15.0
         self.cam.fovY = 62
         if self.game_state == GameState.MENU:
@@ -192,14 +220,8 @@ class GameController:
         else:
             self.cam.yaw = 5 * (np.pi / 4)
         self.cam.pitch = np.deg2rad(30)
-        
-        glBegin(GL_QUADS)
-        glColor3f(0, 0.75, 1)
-        glVertex3f(-1000, -1000, 0)
-        glVertex3f(-1000, 1000, 0)
-        glVertex3f(1000, 1000, 0)
-        glVertex3f(1000, -1000, 0)
-        glEnd()
+
+        self.draw_sea()
 
         self.draw_dock()
         self.player.draw()
@@ -253,26 +275,25 @@ class GameController:
         return t_3D
 
     def show_game(self):
-        self.cam.setupCamera()
-        
-    
-        glBegin(GL_QUADS)
-        glColor3f(0, 0.75, 1)
-        glVertex3f(-1000, -1000, 0)
-        glVertex3f(-1000, 1000, 0)
-        glVertex3f(1000, 1000, 0)
-        glVertex3f(1000, -1000, 0)
-        glEnd()
+        self.begin_scene()
+
+        self.draw_sea()
 
         self.target_3D = self.get_target_3D()
-        
+
         self.player.draw()
         self.ships_handler.draw()
-        self.particle_manager.draw()
-        self.bullets_manager.draw()
 
         for island in self.islands:
             island.draw()
+
+        # Smoke, fire, spray and tracers are emissive: they should read at their
+        # literal colour instead of being shaded by the sun, and they are drawn
+        # last so they blend over the solid scene rather than into it.
+        begin_unlit()
+        self.particle_manager.draw()
+        self.bullets_manager.draw()
+        end_unlit()
 
     def showScreen(self):
         glClearColor(0.5, 1.0, 1.0, 1.0)
@@ -408,6 +429,18 @@ class GameController:
         glEnable(GL_DEPTH_TEST)
         glDepthFunc(GL_LESS)
         glClearDepth(1.0)
+
+        # The context exists now, so the sun and sky lights can be set up. Every
+        # existing glColor3f() call keeps working -- GL_COLOR_MATERIAL turns those
+        # colours into the material rather than the final pixel.
+        init_lighting()
+
+        # Building the detailed hulls is a few hundred milliseconds of Python
+        # each. Paying that here rather than on the frame an enemy first appears
+        # keeps the frame time flat once play starts.
+        ship_gfx.prime(ship_gfx.DESTROYER)
+        ship_gfx.prime(ship_gfx.BATTLESHIP)
+
         self.sync_cursor_visibility()
 
         glutDisplayFunc(self.showScreen)

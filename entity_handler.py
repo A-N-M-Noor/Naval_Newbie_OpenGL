@@ -8,11 +8,35 @@ from particles import Particle, Particles
 import math, random
 from stats_handler import StatsHandler
 
+import island_models as island_gfx
+import ship_models as ship_gfx
+from render_utils import begin_unlit, end_unlit
+
+# Gameplay ship classes to the model module's classes. Kept as a lookup rather
+# than an if/elif chain so adding a class is a one-line change in two files.
+_SHIP_KIND = {
+    SHIP_TYPE.DESTROYER: ship_gfx.DESTROYER,
+    SHIP_TYPE.BATTLESHIP: ship_gfx.BATTLESHIP,
+}
+
 _particles_manager : Particles = None
 _bullets_manager : Bullets_Handler = None
 _ships_handler : Ships_Handler = None
 _islands: list[Island] = []
 _stats_handler: StatsHandler = None
+
+# Where the camera is this frame, so models can pick a level of detail. Set from
+# the render loop right after the view matrix is built.
+_camera_pos = (0.0, 0.0, 0.0)
+
+def set_camera_pos(pos):
+    global _camera_pos
+    _camera_pos = pos
+
+# Distance from the *near edge* of a sub-island at which its trees drop to the
+# cheap stub, and beyond which they are skipped entirely.
+TREE_DETAIL_DIST = 130.0
+TREE_SIMPLE_DIST = 520.0
 
 def set_particles_manager(particles_manager):
     global _particles_manager
@@ -35,101 +59,63 @@ def set_stats_handler(stats_handler):
     _stats_handler = stats_handler
 
 class SubIsland:
-    def __init__(self, position, size):
+    """
+    One dome of an island: a shaded terrain cap plus its vegetation.
+
+    Both are display lists. The terrain is one of a few shared unit domes,
+    scaled and yawed per instance; the trees are baked into a single list per
+    sub-island at each of two detail levels, so drawing a whole forest costs one
+    glCallList rather than seven Python-side GL calls per tree.
+    """
+
+    def __init__(self, position, size, biome=None):
         self.position = position
         self.size = size
-        self.color = (random.uniform(0.18, 0.28), random.uniform(0.45, 0.65), random.uniform(0.18, 0.28))
-        
+        self.radius = size * 0.5
+        self.biome = biome if biome is not None else random.choice(island_gfx.BIOMES)
+        self.variant = random.randrange(island_gfx.DOME_VARIANTS)
+        self.yaw = random.uniform(0.0, 360.0)
+        # Kept for the minimap, which draws each sub-island as a coloured blob.
+        self.color = island_gfx.minimap_colour(self.biome)
+
         self.trees = []
+        self._trees_hi = None
+        self._trees_lo = None
         if size > 10:
-            num_trees = random.randint(int(size / 3), int(size * 1.2))
-            for _ in range(num_trees):
-                r = random.uniform(0, size / 2 * 0.88)
-                theta = random.uniform(0, 2 * math.pi)
-                tx = r * math.cos(theta)
-                ty = r * math.sin(theta)
-                tz = math.sqrt(max(0.0, (size / 2)**2 - r**2))
-                
-                scale = random.uniform(1.2, 2.2)
-                tilt_ang = random.uniform(0, 360)
-                tilt_amt = random.uniform(0, 15)
-                foliage_tint = (
-                    random.uniform(0.08, 0.18),
-                    random.uniform(0.30, 0.52),
-                    random.uniform(0.08, 0.18)
-                )
-                tree_type = random.choice(["pine", "palm", "broadleaf"])
-                self.trees.append((tx, ty, tz, scale, tilt_ang, tilt_amt, foliage_tint, tree_type))
+            count = random.randint(int(size * 0.8), int(size * 2.0))
+            self.trees = island_gfx.generate_trees(
+                random, self.radius, self.biome, self.variant, count)
 
     def draw(self):
+        dx = self.position[0] - _camera_pos[0]
+        dy = self.position[1] - _camera_pos[1]
+        # Distance to the near edge, not the centre, so a big island whose beach
+        # you are standing on does not get demoted to low detail.
+        edge_dist = math.sqrt(dx * dx + dy * dy) - self.radius
+
         glPushMatrix()
         glTranslatef(self.position[0], self.position[1], self.position[2])
-        glColor3f(*self.color)
-        glutSolidSphere(self.size/2, 20, 20)
-        
-        for tx, ty, tz, scale, tilt_ang, tilt_amt, foliage_tint, tree_type in self.trees:
-            glPushMatrix()
-            glTranslatef(tx, ty, tz - 0.2)
-            glRotatef(tilt_ang, 0, 0, 1)
-            glRotatef(tilt_amt, 1, 0, 0)
-            glScalef(scale, scale, scale)
+        # The yaw applies to terrain and trees alike: the trees were placed on
+        # this dome's analytic surface, so they have to turn with it.
+        glRotatef(self.yaw, 0.0, 0.0, 1.0)
 
-            if tree_type == "palm":
-                glColor3f(0.38, 0.26, 0.16)
-                for i in range(4):
-                    glPushMatrix()
-                    glTranslatef(i * 0.12, 0, i * 0.7)
-                    glScalef(0.28 - i * 0.03, 0.28 - i * 0.03, 0.8)
-                    glutSolidCube(1.0)
-                    glPopMatrix()
+        glPushMatrix()
+        glScalef(self.radius, self.radius, self.radius)
+        island_gfx.dome_list(self.variant).draw()
+        glPopMatrix()
 
-                glColor3f(*foliage_tint)
-                for frond_i in range(6):
-                    glPushMatrix()
-                    glTranslatef(0.48, 0, 2.7)
-                    glRotatef(frond_i * 60, 0, 0, 1)
-                    glRotatef(35, 0, 1, 0)
-                    glScalef(1.8, 0.45, 0.15)
-                    glutSolidCube(1.0)
-                    glPopMatrix()
+        if self.trees:
+            if edge_dist < TREE_DETAIL_DIST:
+                if self._trees_hi is None:
+                    self._trees_hi = island_gfx.bake_trees(self.trees, True)
+                self._trees_hi.draw()
+            elif edge_dist < TREE_SIMPLE_DIST:
+                if self._trees_lo is None:
+                    self._trees_lo = island_gfx.bake_trees(self.trees, False)
+                self._trees_lo.draw()
+            # Beyond that the trees are a few pixels tall; the dome alone reads
+            # the same and costs nothing.
 
-            elif tree_type == "pine":
-                glColor3f(0.30, 0.20, 0.12)
-                glPushMatrix()
-                glTranslatef(0, 0, 0.8)
-                glScalef(0.3, 0.3, 1.6)
-                glutSolidCube(1.0)
-                glPopMatrix()
-
-                glColor3f(*foliage_tint)
-                for layer, (lz, base_r, cone_h) in enumerate([(1.1, 1.5, 1.8), (1.9, 1.2, 1.5), (2.6, 0.85, 1.3)]):
-                    glPushMatrix()
-                    glTranslatef(0, 0, lz)
-                    glutSolidCone(base_r, cone_h, 8, 4)
-                    glPopMatrix()
-
-            else:
-                glColor3f(0.34, 0.22, 0.14)
-                glPushMatrix()
-                glTranslatef(0, 0, 1.0)
-                glScalef(0.38, 0.38, 2.0)
-                glutSolidCube(1.0)
-                glPopMatrix()
-
-                glColor3f(*foliage_tint)
-                for cx, cy, cz, cr in [
-                    (0.0, 0.0, 2.5, 1.4),
-                    (0.5, 0.3, 2.3, 1.0),
-                    (-0.4, -0.4, 2.2, 1.1),
-                    (0.0, 0.0, 3.2, 0.9)
-                ]:
-                    glPushMatrix()
-                    glTranslatef(cx, cy, cz)
-                    glutSolidSphere(cr, 8, 8)
-                    glPopMatrix()
-
-            glPopMatrix()
-            
         glPopMatrix()
 
 class Island:
@@ -139,6 +125,11 @@ class Island:
         self.sub_count = sub_count
         self.sub_islands = []
 
+        # One biome for the whole island. The original picked a species per
+        # tree, which put pines next to palms and made every island look like
+        # the same random scatter.
+        biome = random.choice(island_gfx.BIOMES)
+
         for _ in range(sub_count):
             sub_size = random.uniform(0.35, 0.6) * size
             ang = random.uniform(0, 2 * math.pi)
@@ -146,11 +137,12 @@ class Island:
 
             sub_x = position[0] + d * math.cos(ang)
             sub_y = position[1] + d * math.sin(ang)
-            self.sub_islands.append(SubIsland(position=(sub_x, sub_y, -sub_size/4), size=sub_size))
+            self.sub_islands.append(SubIsland(position=(sub_x, sub_y, -sub_size/4),
+                                              size=sub_size, biome=biome))
 
     def draw(self):
         for sub_island in self.sub_islands:
-            sub_island.draw()      
+            sub_island.draw()
 
 g = 1.7
 v = 80.0
@@ -412,14 +404,11 @@ class Ship:
         self.throttle = 0.0
         self.steer = 0.0
         self.target = [0.0, 0.0, 0.0]
-        self.turrets = []
 
-        if ship_type == SHIP_TYPE.DESTROYER:
-            self.turrets.append([2.0, 0.0, 0.75])
-            self.turrets.append([-2.0, 0.0, 0.75])
-        elif ship_type == SHIP_TYPE.BATTLESHIP:
-            self.turrets.append([3.0, 0.0, 0.85])
-            self.turrets.append([-3.0, 0.0, 0.85])
+        # Mount positions come from the model, so a muzzle flash starts at the
+        # gun rather than at a height that was guessed before the ship had a
+        # deck. They are already in world units for this hull's length.
+        self.turrets = ship_gfx.turret_mounts(_SHIP_KIND[ship_type], self.size[0])
 
         self.stuck = False
         self.stuck_reverse = 30.0
@@ -645,282 +634,40 @@ class Ship:
             turret_positions.append([turret_x, turret_y, turret_z])
         return turret_positions
 
-    def draw_destroyer(self):
-        glPushMatrix()
-        if self.alive:
-            hull_dark = (0.22, 0.24, 0.26)
-            deck_col = (0.48, 0.50, 0.52)
-            super_col = (0.58, 0.60, 0.63)
-            trim_col = (0.15, 0.15, 0.15)
-        else:
-            hull_dark = (0.16, 0.16, 0.16)
-            deck_col = (0.28, 0.28, 0.28)
-            super_col = (0.33, 0.33, 0.33)
-            trim_col = (0.10, 0.10, 0.10)
-
-        glPushMatrix()
-        glColor3f(*hull_dark)
-        glTranslatef(-self.size[0] * 0.05, 0.0, -self.size[2] * 0.2)
-        glScalef(self.size[0] * 0.78, self.size[1] * 0.9, self.size[2] * 0.4)
-        glutSolidCube(1.0)
-        glPopMatrix()
-
-        glPushMatrix()
-        glColor3f(*deck_col)
-        glTranslatef(-self.size[0] * 0.05, 0.0, self.size[2] * 0.05)
-        glScalef(self.size[0] * 0.78, self.size[1] * 0.92, self.size[2] * 0.15)
-        glutSolidCube(1.0)
-        glPopMatrix()
-
-        glPushMatrix()
-        glColor3f(*deck_col)
-        glTranslatef(self.size[0] * 0.34, 0.0, -self.size[2] * 0.075)
-        glRotatef(90, 0, 1, 0)
-        glScalef(self.size[2] * 0.4, self.size[1] * 0.46, self.size[0] * 0.26)
-        glutSolidCone(1.0, 1.0, 16, 16)
-        glPopMatrix()
-
-        glPushMatrix()
-        glColor3f(*deck_col)
-        glTranslatef(-self.size[0] * 0.44, 0.0, -self.size[2] * 0.075)
-        glRotatef(-90, 0, 1, 0)
-        glScalef(self.size[2] * 0.4, self.size[1] * 0.46, self.size[0] * 0.14)
-        glutSolidCone(1.0, 1.0, 16, 16)
-        glPopMatrix()
-
-        glPushMatrix()
-        glColor3f(*super_col)
-        glTranslatef(self.size[0] * 0.08, 0.0, self.size[2] * 0.25)
-        glScalef(self.size[0] * 0.22, self.size[1] * 0.6, self.size[2] * 0.35)
-        glutSolidCube(1.0)
-        glPopMatrix()
-
-        glPushMatrix()
-        glColor3f(0.1, 0.15, 0.2)
-        glTranslatef(self.size[0] * 0.19, 0.0, self.size[2] * 0.3)
-        glScalef(0.05, self.size[1] * 0.5, self.size[2] * 0.15)
-        glutSolidCube(1.0)
-        glPopMatrix()
-
-        glPushMatrix()
-        glColor3f(*super_col)
-        glTranslatef(-self.size[0] * 0.12, 0.0, self.size[2] * 0.35)
-        glRotatef(-10, 0, 1, 0)
-        glScalef(0.4, 0.3, 0.8)
-        glutSolidCube(1.0)
-        glColor3f(*trim_col)
-        glTranslatef(0.0, 0.0, 0.5)
-        glScalef(1.05, 1.05, 0.15)
-        glutSolidCube(1.0)
-        glPopMatrix()
-
-        glPushMatrix()
-        glColor3f(*trim_col)
-        glTranslatef(self.size[0] * 0.02, 0.0, self.size[2] * 0.6)
-        glScalef(0.05, 0.05, 0.8)
-        glutSolidCube(1.0)
-        glPopMatrix()
-
-        glPushMatrix()
-        glColor3f(*super_col)
-        glTranslatef(-self.size[0] * 0.28, 0.0, self.size[2] * 0.2)
-        glScalef(self.size[0] * 0.15, self.size[1] * 0.5, self.size[2] * 0.2)
-        glutSolidCube(1.0)
-        glPopMatrix()
-
-        glPopMatrix()
-
-        look = math.degrees(math.atan2(self.target[1] - self.position[1], self.target[0] - self.position[0]) - self.heading)
-
-        for turret in self.turrets:
-            glPushMatrix()
-            glTranslatef(turret[0], turret[1], turret[2])
-            glRotatef(look, 0, 0, 1)
-
-            glPushMatrix()
-            glColor3f(0.28, 0.30, 0.32)
-            glTranslatef(0.0, 0.0, -0.15)
-            glScalef(0.7, 0.7, 0.3)
-            glutSolidCube(1.0)
-            glPopMatrix()
-            
-            glPushMatrix()
-            glScalef(0.85, 0.60, 0.38)
-            if self.alive:
-                glColor3f(0.38, 0.40, 0.42)
-            else:
-                glColor3f(0.18, 0.18, 0.18)
-            glutSolidCube(1.0)
-            glPopMatrix()
-            
-            glPushMatrix()
-            glTranslatef(0.36, 0.0, 0.02)
-            glColor3f(0.15, 0.15, 0.15)
-            glScalef(0.18, 0.18, 0.18)
-            glutSolidSphere(1.0, 6, 6)
-            glPopMatrix()
-
-            glPushMatrix()
-            glTranslatef(0.82, 0.0, 0.02)
-            glRotatef(90, 0, 1, 0)
-            glColor3f(0.12, 0.12, 0.12)
-            glutSolidCone(0.08, 0.95, 8, 8)
-            glPopMatrix()
-            
-            glPopMatrix()
-
-    def draw_battleship(self):
-        glPushMatrix()
-        
-        if self.alive:
-            hull_dark = (0.24, 0.25, 0.27)
-            deck_col = (0.50, 0.52, 0.54)
-            super_col = (0.62, 0.64, 0.66)
-            tower_col = (0.70, 0.72, 0.74)
-            trim_col = (0.15, 0.15, 0.15)
-        else:
-            hull_dark = (0.16, 0.16, 0.16)
-            deck_col = (0.28, 0.28, 0.28)
-            super_col = (0.32, 0.32, 0.32)
-            tower_col = (0.38, 0.38, 0.38)
-            trim_col = (0.10, 0.10, 0.10)
-
-        glPushMatrix()
-        glColor3f(*hull_dark)
-        glTranslatef(-self.size[0] * 0.02, 0.0, -self.size[2] * 0.25)
-        glScalef(self.size[0] * 0.84, self.size[1] * 0.96, self.size[2] * 0.45)
-        glutSolidCube(1.0)
-        glPopMatrix()
-
-        glPushMatrix()
-        glColor3f(*deck_col)
-        glTranslatef(-self.size[0] * 0.02, 0.0, 0.0)
-        glScalef(self.size[0] * 0.84, self.size[1] * 0.92, self.size[2] * 0.2)
-        glutSolidCube(1.0)
-        glPopMatrix()
-        
-        glPushMatrix()
-        glColor3f(*deck_col)
-        glTranslatef(self.size[0] * 0.4, 0.0, -self.size[2] * 0.1)
-        glRotatef(90, 0, 1, 0)
-        glScalef(self.size[2] * 0.45, self.size[1] * 0.46, self.size[0] * 0.22)
-        glutSolidCone(1.0, 1.0, 20, 20)
-        glPopMatrix()
-
-        glPushMatrix()
-        glColor3f(*deck_col)
-        glTranslatef(-self.size[0] * 0.44, 0.0, -self.size[2] * 0.1)
-        glRotatef(-90, 0, 1, 0)
-        glScalef(self.size[2] * 0.45, self.size[1] * 0.46, self.size[0] * 0.12)
-        glutSolidCone(1.0, 1.0, 20, 20)
-        glPopMatrix()
-        
-        glPushMatrix()
-        glColor3f(*super_col)
-        glTranslatef(0.0, 0.0, self.size[2] * 0.25)
-        glScalef(self.size[0] * 0.45, self.size[1] * 0.7, self.size[2] * 0.3)
-        glutSolidCube(1.0)
-        glPopMatrix()
-        
-        glPushMatrix()
-        glColor3f(*tower_col)
-        glTranslatef(self.size[0] * 0.12, 0.0, self.size[2] * 0.55)
-        glScalef(self.size[0] * 0.15, self.size[1] * 0.5, self.size[2] * 0.4)
-        glutSolidCube(1.0)
-        glPopMatrix()
-
-        glPushMatrix()
-        glColor3f(0.1, 0.15, 0.2)
-        glTranslatef(self.size[0] * 0.195, 0.0, self.size[2] * 0.6)
-        glScalef(0.05, self.size[1] * 0.4, self.size[2] * 0.15)
-        glutSolidCube(1.0)
-        glPopMatrix()
-        
-        for x_offset in [-self.size[0] * 0.05, -self.size[0] * 0.18]:
-            glPushMatrix()
-            glColor3f(*super_col)
-            glTranslatef(x_offset, 0.0, self.size[2] * 0.5)
-            glRotatef(-8, 0, 1, 0)
-            glScalef(0.65, 0.45, 0.9)
-            glutSolidCube(1.0)
-            glColor3f(*trim_col)
-            glTranslatef(0.0, 0.0, 0.5)
-            glScalef(1.05, 1.05, 0.15)
-            glutSolidCube(1.0)
-            glPopMatrix()
-
-        glPushMatrix()
-        glColor3f(*trim_col)
-        glTranslatef(self.size[0] * 0.05, 0.0, self.size[2] * 0.9)
-        glScalef(0.1, 0.1, 0.8)
-        glutSolidCube(1.0)
-        glTranslatef(0.0, 0.0, 0.4)
-        glScalef(2.5, 4.5, 0.2)
-        glutSolidCube(1.0)
-        glPopMatrix()
-
-        for sx, sy in [(0.1, 1.0), (0.1, -1.0), (-0.1, 1.0), (-0.1, -1.0)]:
-            glPushMatrix()
-            glColor3f(*super_col)
-            glTranslatef(self.size[0] * sx, self.size[1] * 0.35 * sy, self.size[2] * 0.3)
-            glScalef(0.4, 0.4, 0.3)
-            glutSolidCube(1.0)
-            glColor3f(0.15, 0.15, 0.15)
-            glTranslatef(0.3, 0.0, 0.0)
-            glScalef(0.8, 0.1, 0.1)
-            glutSolidCube(1.0)
-            glPopMatrix()
-
-        glPopMatrix()
-
-        look = math.degrees(math.atan2(self.target[1] - self.position[1], self.target[0] - self.position[0]) - self.heading)
-
-        for turret in self.turrets:
-            glPushMatrix()
-            glTranslatef(turret[0], turret[1], turret[2])
-            glRotatef(look, 0, 0, 1)
-
-            glPushMatrix()
-            glColor3f(0.30, 0.32, 0.34)
-            glTranslatef(0.0, 0.0, -0.22)
-            glScalef(1.25, 1.25, 0.35)
-            glutSolidCube(1.0)
-            glPopMatrix()
-            
-            glPushMatrix()
-            glScalef(1.35, 0.95, 0.48)
-            if self.alive:
-                glColor3f(0.42, 0.44, 0.46)
-            else:
-                glColor3f(0.20, 0.20, 0.20)
-            glutSolidCube(1.0)
-            glPopMatrix()
-            
-            for y_offset in [-0.26, 0.26]:
-                glPushMatrix()
-                glTranslatef(0.60, y_offset, 0.02)
-                glColor3f(0.15, 0.15, 0.15)
-                glScalef(0.22, 0.22, 0.22)
-                glutSolidSphere(1.0, 6, 6)
-                glPopMatrix()
-
-                glPushMatrix()
-                glTranslatef(1.22, y_offset, 0.02)
-                glRotatef(90, 0, 1, 0)
-                glColor3f(0.10, 0.10, 0.10)
-                glutSolidCone(0.12, 1.35, 10, 10)
-                glPopMatrix()
-                
-            glPopMatrix()
-
     def draw(self):
+        """
+        Place the ship and hand off to the model in `ship_models`.
+
+        Everything below the paintwork lives there: one uniform scale by overall
+        length, one display list for the hull and superstructure, and one list per
+        turret rotated to the gun bearing. The only per-frame decisions left here
+        are which class to draw, whether it is a wreck, and how much detail the
+        camera distance justifies.
+        """
+        kind = _SHIP_KIND.get(self.ship_type)
+        if kind is None:
+            return
+
         glPushMatrix()
         glTranslatef(self.position[0], self.position[1], self.position[2])
         glRotatef(math.degrees(self.heading), 0, 0, 1)
-        if self.ship_type == SHIP_TYPE.DESTROYER:
-            self.draw_destroyer()
-        elif self.ship_type == SHIP_TYPE.BATTLESHIP:
-            self.draw_battleship()
+
+        # Turrets track the aim point. `target` is in world space and the matrix
+        # above has already turned the ship, so the bearing is relative to the
+        # hull's centreline rather than to north.
+        look = math.degrees(math.atan2(self.target[1] - self.position[1],
+                                       self.target[0] - self.position[0])
+                            - self.heading)
+
+        # A ship measured in single-digit world units is only a few hundred
+        # triangles' worth of screen area once it is a couple of hundred away, so
+        # the cheap model is scaled against the ship's own length rather than a
+        # fixed radius -- a battleship earns its detail from further off.
+        d = dist_2D(_camera_pos, self.position)
+        detail = 1 if d < ship_gfx.DETAIL_DIST * (self.size[0] / 6.0) else 0
+
+        ship_gfx.draw_ship(kind, self.size[0], dead=not self.alive,
+                           detail=detail, look_deg=look)
         glPopMatrix()
 
 class Ships_Handler:
