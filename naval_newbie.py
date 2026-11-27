@@ -9,8 +9,15 @@ from OpenGL.GLU import *
 from utils import *
 from inputs_handler import KeyboardInput, MouseInput
 from camera_controller import CameraController
-from entity_handler import Ship, Ships_Handler, SHIP_TYPE, Player, Bullet, Bullets_Handler, Island
-from entity_handler import set_ships_handler, set_particles_manager, set_bullets_manager, set_islands, set_stats_handler, set_camera_pos
+from entity_handler import Ship, Ships_Handler, Player, Bullet, Bullets_Handler, Island
+from entity_handler import (
+    set_ships_handler,
+    set_particles_manager,
+    set_bullets_manager,
+    set_islands,
+    set_stats_handler,
+    set_camera_pos,
+)
 from particles import Particle, Particles
 from render_utils import init_lighting, place_lights, begin_unlit, end_unlit
 import ship_models as ship_gfx
@@ -18,6 +25,7 @@ import ship_models as ship_gfx
 from stats_handler import StatsHandler
 
 from ui_handler import UI
+
 
 class GameController:
     def __init__(self):
@@ -36,7 +44,7 @@ class GameController:
         self.cam_vals = [self.cam.distance, self.cam.yaw, self.cam.pitch, self.cam.z, self.cam.fovY]
 
         self.last_frame_time = time.time()
-        self.dt = 0
+        self.dt = 0.016
 
         self.game_state = GameState.MENU
 
@@ -61,16 +69,21 @@ class GameController:
 
         self.ui = UI(self)
 
+    def get_difficulty_multiplier(self) -> float:
+        """Endless scaling multiplier based on enemy kills."""
+        return 1.0 + (self.ships_handler.enemies_defeated * 0.12)
+
     def clear_all(self):
         self.islands.clear()
         self.ships_handler.ships.clear()
+        self.ships_handler.enemies_defeated = 0
         self.bullets_manager.bullets.clear()
         self.particle_manager.particles.clear()
 
         self.player = Player(position=[0, 0], rotation=0, ship_type=self.stats.get_ship_type())
 
         self.cam = CameraController(fovY=90)
-        self.dt = 1.0
+        self.dt = 0.016
         self.cam.update_cam(cam_target=[self.player.ship.position[0], self.player.ship.position[1], 2.0])
         self.cam.set_cam_pos(forced=True)
 
@@ -82,58 +95,66 @@ class GameController:
             self.add_ship()
 
     def add_ship(self):
-        while True:
-            dir = random.uniform(0, 2*np.pi)
-            dst = random.uniform(300, 600)
-            x = self.player.ship.position[0] + dst * np.cos(dir)
-            y = self.player.ship.position[1] + dst * np.sin(dir)
+        diff = self.get_difficulty_multiplier()
+        for _ in range(100):
+            d_ang = random.uniform(0, 2 * np.pi)
+            dst = random.uniform(300, 520)
+            x = self.player.ship.position[0] + dst * np.cos(d_ang)
+            y = self.player.ship.position[1] + dst * np.sin(d_ang)
 
-            if not between(x, -500, 500) or not between(y, -500, 500):
+            if not between(x, -520, 520) or not between(y, -520, 520):
                 continue
 
             col = False
-
             for ship in self.ships_handler.ships:
-                if dist_2D([x, y], ship.position) < 300:
+                if dist_2D([x, y], ship.position) < 200:
                     col = True
                     break
-            
+
             if not col:
                 for island in self.islands:
-                    if dist_2D([x, y], island.position) < island.size + 100:
+                    if dist_2D([x, y], island.position) < island.size + 60:
                         col = True
                         break
 
             if not col:
-                s_type = random.random()
-                if s_type < 0.5:
-                    s_type = SHIP_TYPE.DESTROYER
-                else:
-                    s_type = SHIP_TYPE.BATTLESHIP
-
+                s_type = SHIP_TYPE.DESTROYER if random.random() < 0.5 else SHIP_TYPE.BATTLESHIP
                 ship = Ship(position=[x, y], rotation=random.uniform(0, np.pi * 2), ship_type=s_type)
-                print(f"Added ship type of {ship.ship_type.name}")
+                ship.apply_difficulty(diff)
                 self.ships_handler.add_ship(ship)
-                break
+                return
 
     def set_environment(self):
         island_count = random.randint(20, 30)
-        for i in range(island_count):
-            pos = [random.uniform(-500, 500), random.uniform(-500, 500), 0]
-            if dist_2D(pos, self.player.ship.position) < 100:
-                i-=1
+        attempts = 0
+        while len(self.islands) < island_count and attempts < 200:
+            attempts += 1
+            pos = [random.uniform(-480, 480), random.uniform(-480, 480), 0]
+            if dist_2D(pos, self.player.ship.position) < 120:
                 continue
+
             size = random.uniform(50, 60)
+            overlap = False
+            for isl in self.islands:
+                if dist_2D(pos, isl.position) < (isl.size + size) * 0.7:
+                    overlap = True
+                    break
+            if overlap:
+                continue
+
             sub_count = random.randint(8, 16)
             island = Island(position=pos, size=size, sub_count=sub_count)
             self.islands.append(island)
 
     def set_cursor_hidden(self, hidden):
         self.cursor_hidden = hidden
-        if hidden:
-            glutSetCursor(GLUT_CURSOR_NONE)
-        else:
-            glutSetCursor(GLUT_CURSOR_LEFT_ARROW)
+        try:
+            if hidden:
+                glutSetCursor(GLUT_CURSOR_NONE)
+            else:
+                glutSetCursor(GLUT_CURSOR_LEFT_ARROW)
+        except Exception:
+            pass
 
     def is_cursor_hidden(self):
         return self.cursor_hidden
@@ -145,11 +166,12 @@ class GameController:
         if is_special:
             pass
         else:
-            if key == b'p':
+            # Escape key (ASCII 27) or 'p' pauses / unpauses the game
+            if key in (b'\x1b', b'p'):
                 if self.game_state == GameState.PLAYING:
                     self.switch_game_state(GameState.PAUSED)
                 elif self.game_state == GameState.PAUSED:
-                    self.mouse.set_pos(self.WIDTH//2, self.HEIGHT//2)
+                    self.mouse.set_pos(self.WIDTH // 2, self.HEIGHT // 2)
                     self.switch_game_state(GameState.PLAYING)
 
             if key == b'z':
@@ -196,8 +218,13 @@ class GameController:
         """
         self.cam.setupCamera()
         place_lights()
-        set_camera_pos((self.cam.position[0], self.cam.position[1],
-                        self.cam.position[2]))
+        set_camera_pos(
+            (
+                float(self.cam.position[0]),
+                float(self.cam.position[1]),
+                float(self.cam.position[2]),
+            )
+        )
 
     def draw_sea(self, extent=1000.0):
         """The water plane. Needs a normal now that the scene is lit."""
@@ -222,7 +249,6 @@ class GameController:
         self.cam.pitch = np.deg2rad(30)
 
         self.draw_sea()
-
         self.draw_dock()
         self.player.draw()
 
@@ -231,11 +257,11 @@ class GameController:
 
         glColor3f(0.5, 0.5, 0.5)
         draw_box_bound(-4, 11, 2, 4, 0, 1)
-        draw_box_bound(-4, 11, -2, -4, 0, 1)                
+        draw_box_bound(-4, 11, -2, -4, 0, 1)
 
         glColor3f(0.4, 0.4, 0.4)
         draw_box_bound(10, 30, 2, 14, 0, 1.5)
-        draw_box_bound(10, 30, -2, -14, 0, 1.5)        
+        draw_box_bound(10, 30, -2, -14, 0, 1.5)
 
         glColor3f(0.45, 0.45, 0.45)
         draw_box_bound(9, 31, -4.25, -1.75, 0, 2)
@@ -258,18 +284,23 @@ class GameController:
 
         glPopMatrix()
 
-
     def get_target_3D(self):
         t_3D = self.cam.get_target_pos(h=0.0)
 
         for ship in self.ships_handler.ships:
-            p = line_intersect_box_r(ship.position, scale_nD(ship.size, [4, 3.0, 6.0]), ship.heading, self.cam.position, t_3D, output_both=True)
+            p = line_intersect_box_r(
+                ship.position,
+                scale_nD(ship.size, [4, 3.0, 6.0]),
+                ship.heading,
+                self.cam.position,
+                t_3D,
+                output_both=True,
+            )
             if p:
                 p1 = p[0]
                 p2 = p[1]
                 if p1 and p2:
-                    p = [(p1[0] + p2[0])/2, (p1[1] + p2[1])/2, (p1[2] + p2[2])/2]
-                    return p
+                    return [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2, (p1[2] + p2[2]) / 2]
                 return p1
 
         return t_3D
@@ -322,17 +353,29 @@ class GameController:
         if new_state in (GameState.PAUSED, GameState.GAME_OVER):
             if self.game_state != GameState.PLAYING:
                 return
-            self.cam_vals = [self.cam.distance, self.cam.yaw, self.cam.pitch, self.cam.z, self.cam.fovY]
+            self.cam_vals = [
+                self.cam.distance,
+                self.cam.yaw,
+                self.cam.pitch,
+                self.cam.z,
+                self.cam.fovY,
+            ]
 
             self.cam.pitch = np.deg2rad(25)
             self.cam.fovY = 90
 
         elif new_state == GameState.PLAYING:
             if self.game_state == GameState.PAUSED:
-                self.cam.distance, self.cam.yaw, self.cam.pitch, self.cam.z, self.cam.fovY = self.cam_vals
+                (
+                    self.cam.distance,
+                    self.cam.yaw,
+                    self.cam.pitch,
+                    self.cam.z,
+                    self.cam.fovY,
+                ) = self.cam_vals
             else:
                 self.reset_game()
-        
+
         self.game_state = new_state
         self.sync_cursor_visibility()
 
@@ -349,49 +392,62 @@ class GameController:
         if self.keyboard.isPressed(b'd'):
             ster -= 1.0
 
-        self.player.update(thr, ster, self.target_3D, self.dt)   
+        self.player.update(thr, ster, self.target_3D, self.dt)
 
     def shoot_bullet(self):
         if self.player.ship.load_status < 1.0:
             return
         turrets = self.player.ship.get_turret_pos()
+        fired = False
         for turret in turrets:
             bullet = Bullet(position=turret.copy(), damage=self.player.ship.damage, player_bullet=True)
             spread = 0.25
-            tg = [self.target_3D[0] + random.uniform(-spread, spread), self.target_3D[1] + random.uniform(-spread, spread), 0.0]
+            tg = [
+                self.target_3D[0] + random.uniform(-spread, spread),
+                self.target_3D[1] + random.uniform(-spread, spread),
+                0.0,
+            ]
             if bullet.set_bullet_trajectory(target=tg):
                 self.bullets_manager.add_bullet(bullet)
-        self.player.ship.load_status = 0.0
+                fired = True
+        if fired:
+            self.player.ship.load_status = 0.0
 
     def shoot_torpedo(self):
         if self.player.ship.torpedo_load_status < 1.0:
             return
-        bullet = Bullet(position=self.player.ship.position.copy(), damage=self.player.ship.torpedo_damage, player_bullet=True)
-        if bullet.set_torpedo_trajectory(target=self.target_3D):
+        bullet = Bullet(
+            position=self.player.ship.position.copy(),
+            damage=self.player.ship.torpedo_damage,
+            player_bullet=True,
+        )
+        if bullet.set_torpedo_trajectory(
+            target=self.target_3D, fallback_heading=self.player.ship.heading
+        ):
             self.bullets_manager.add_bullet(bullet)
-        self.player.ship.torpedo_load_status = 0.0
+            self.player.ship.torpedo_load_status = 0.0
 
-    
     def game_play_update(self):
+        # Endless spawns maintain wave engagement
         if len(self.ships_handler.ships) < 2:
             self.add_ship()
 
         self.cam.update_cam(cam_target=[self.player.ship.position[0], self.player.ship.position[1], 2.0])
         cP = self.mouse.get_pos()
-        cD = (cP[0] - self.WIDTH//2, cP[1] - self.HEIGHT//2)
+        cD = (cP[0] - self.WIDTH // 2, cP[1] - self.HEIGHT // 2)
         if cD[0] != 0 or cD[1] != 0:
             self.cam.move_camera(cursor_dir=cD, scale=[-0.01, -0.01], dt=self.dt)
-        self.mouse.set_pos(self.WIDTH//2, self.HEIGHT//2)
+        self.mouse.set_pos(self.WIDTH // 2, self.HEIGHT // 2)
 
         self.particle_manager.update(self.dt)
 
         self.player_control()
         self.ships_handler.update(self.player.ship, self.dt)
 
-        if(self.mouse.left_button_pressed):
+        if self.mouse.left_button_pressed:
             self.shoot_bullet()
 
-        if(self.mouse.right_button_pressed):
+        if self.mouse.right_button_pressed:
             self.shoot_torpedo()
 
         self.bullets_manager.update(self.player.ship, self.dt)
@@ -401,10 +457,14 @@ class GameController:
 
     def idle(self):
         current_time = time.time()
-        self.dt = current_time - self.last_frame_time
+        raw_dt = current_time - self.last_frame_time
+        # Clamp dt to avoid physics spiral / tunneling after pause or window drag
+        self.dt = min(max(raw_dt, 0.001), 0.1)
         self.last_frame_time = current_time
 
-        self.WIDTH, self.HEIGHT = glutGet(GLUT_WINDOW_WIDTH), glutGet(GLUT_WINDOW_HEIGHT)
+        w, h = glutGet(GLUT_WINDOW_WIDTH), glutGet(GLUT_WINDOW_HEIGHT)
+        if w > 0 and h > 0:
+            self.WIDTH, self.HEIGHT = w, h
 
         if self.game_state in (GameState.MENU, GameState.UPGRADES):
             self.cam.dt = self.dt
@@ -415,7 +475,7 @@ class GameController:
 
         elif self.game_state in (GameState.PAUSED, GameState.GAME_OVER):
             self.cam.update_cam(cam_target=[self.player.ship.position[0], self.player.ship.position[1], 2.0])
-            self.cam.move_camera(cursor_dir=(np.sin(time.time())*20, 0), scale=[-0.01, -0.01], dt=self.dt)
+            self.cam.move_camera(cursor_dir=(np.sin(time.time()) * 20, 0), scale=[-0.01, -0.01], dt=self.dt)
 
         glutPostRedisplay()
 
@@ -423,8 +483,8 @@ class GameController:
         glutInit()
         glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB | GLUT_DEPTH)
         glutInitWindowSize(self.WIDTH, self.HEIGHT)
-        glutInitWindowPosition(0, 0)
-        wind = glutCreateWindow(b"3D OpenGL Intro")
+        glutInitWindowPosition(50, 50)
+        glutCreateWindow(b"Naval Newbie - 3D Warship Battle")
 
         glEnable(GL_DEPTH_TEST)
         glDepthFunc(GL_LESS)
@@ -454,6 +514,7 @@ class GameController:
         glutIdleFunc(self.idle)
 
         glutMainLoop()
+
 
 if __name__ == "__main__":
     game = GameController()

@@ -1,4 +1,7 @@
-__pycache__
-.vscode
-**.BAK
-tempCodeRunnerFile.py.DS_Store
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.vscode/
+*.BAK
+tempCodeRunnerFile.py
+.DS_Store

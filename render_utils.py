@@ -298,7 +298,9 @@ def tube(path, radii, slices=8, cap_start=False, cap_end=False,
 
     if isinstance(radii, (int, float)):
         radii = [float(radii)] * n
-    if colors is None or isinstance(colors[0], (int, float)):
+    if not colors:
+        colors = [None] * n
+    elif isinstance(colors[0], (int, float)):
         colors = [colors] * n
 
     frames = _frames(path)
